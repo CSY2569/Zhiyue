@@ -65,8 +65,13 @@ class _BootstrapState extends State<_Bootstrap> {
   @override
   void initState() {
     super.initState();
-    _ready = !PlatformHost.current.needsModelInstall;
-    if (!_ready) _install();
+    // Never block the first screen on the model copy. Extracting ~210MB out of
+    // the installer assets is a one-off disk operation; gating the whole app on
+    // it made the very first launch look broken. Modal installs are exactly
+    // where users give up. OCR answers "正在准备" until the copy lands, then
+    // works normally.
+    _ready = true;
+    if (PlatformHost.current.needsModelInstall) _install();
   }
 
   Future<void> _install() async {
@@ -81,13 +86,14 @@ class _BootstrapState extends State<_Bootstrap> {
         },
       );
       if (!mounted) return;
-      setState(() {
-        if (status.installed) {
-          _ready = true;
-        } else {
-          _error = status.error ?? 'OCR 模型安装未完成';
-        }
-      });
+      if (!status.installed) {
+        // Background copy failed: keep the app usable (reading / AI / search do
+        // not need the models) and leave the reason in the log instead of
+        // taking over the screen with an error page.
+        debugPrint("OCR model install failed: ${status.error ?? 'unknown'}");
+        return;
+      }
+      setState(() => _ready = true);
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = 'OCR 模型安装失败：$e');

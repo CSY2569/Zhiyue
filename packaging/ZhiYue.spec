@@ -57,6 +57,9 @@ install -m 755 %{_sourcedir}/bundle/ZhiYue %{buildroot}%{_libdir}/zhiyue/ZhiYue
 cp -a %{_sourcedir}/bundle/lib/*.so %{buildroot}%{_libdir}/zhiyue/lib/
 cp -a %{_sourcedir}/bundle/data %{buildroot}%{_libdir}/zhiyue/data
 cp -a %{_sourcedir}/bundle/models %{buildroot}%{_libdir}/zhiyue/models
+if [ -d %{_sourcedir}/bundle/retainpdf ]; then
+  cp -a %{_sourcedir}/bundle/retainpdf %{buildroot}%{_libdir}/zhiyue/retainpdf
+fi
 ln -s ../lib/zhiyue/ZhiYue %{buildroot}%{_bindir}/ZhiYue
 install -m 644 %{_sourcedir}/packaging/ZhiYue.desktop \
   %{buildroot}%{_datadir}/applications/ZhiYue.desktop
@@ -71,6 +74,7 @@ install -m 644 %{_sourcedir}/LICENSE %{buildroot}%{_datadir}/licenses/zhiyue/LIC
 %{_libdir}/zhiyue/lib/*
 %{_libdir}/zhiyue/data/
 %{_libdir}/zhiyue/models/
+%{_libdir}/zhiyue/retainpdf/
 %{_datadir}/applications/ZhiYue.desktop
 %{_datadir}/icons/hicolor/512x512/apps/zhiyue.png
 
