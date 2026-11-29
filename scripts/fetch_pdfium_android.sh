@@ -23,9 +23,15 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ANDROID_JNI="$REPO_ROOT/android/app/src/main/jniLibs"
-# Pinned for reproducibility; override with PDFIUM_VERSION=chromium/XXXX.
-VERSION="${PDFIUM_VERSION:-chromium/8111}"
-BASE_URL="https://github.com/bblanchon/pdfium-binaries/releases/download/${VERSION//\//%2F}"
+# Override with PDFIUM_VERSION=chromium/XXXX to pin. Unpinned defaults to the
+# rolling latest on purpose: upstream prunes old `chromium/NNNN` tags, and the
+# previously pinned chromium/8111 now returns 404 -- a hard pin silently rots.
+VERSION="${PDFIUM_VERSION:-}"
+if [ -n "$VERSION" ]; then
+  BASE_URL="https://github.com/bblanchon/pdfium-binaries/releases/download/${VERSION//\//%2F}"
+else
+  BASE_URL="https://github.com/bblanchon/pdfium-binaries/releases/latest/download"
+fi
 
 ABIS=("arm64-v8a:pdfium-android-arm64")
 if [ "${1:-}" = "--x64" ]; then
