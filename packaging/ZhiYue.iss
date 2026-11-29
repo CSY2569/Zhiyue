@@ -8,7 +8,7 @@
 ; 产物：dist\ZhiYue-Setup-<version>.exe
 
 #define AppName "智阅 ZhiYue"
-#define AppVersion "1.0.0"
+#define AppVersion "1.1.0"
 #define AppExe "rbwa.exe"
 
 [Setup]
