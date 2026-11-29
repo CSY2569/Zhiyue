@@ -20,6 +20,7 @@ use std::sync::OnceLock;
 
 use crate::db;
 use crate::db::repository::book::NewBook;
+use crate::db::repository::outline as outline_repo;
 use crate::db::repository::progress as progress_repo;
 use crate::db::repository::search as search_repo;
 use crate::db::repository::settings as settings_repo;
@@ -749,16 +750,26 @@ static OPENED_IMAGE: AtomicBool = AtomicBool::new(false);
 ///
 /// Async: document open is heavyweight and must not block the UI.
 pub async fn open_book(stored_path: String) -> OpenBookResult {
+    // Opening touches the disk, the global PDFIUM_LOCK and SQLite; keep it
+    // off the async worker so a big document does not stall other commands.
+    match tokio::task::spawn_blocking(move || open_book_blocking(&stored_path)).await {
+        Ok(result) => result,
+        Err(e) => open_error(AppError::Internal(format!("打开文档任务失败: {e}"))),
+    }
+}
+
+/// The synchronous body of [open_book].
+fn open_book_blocking(stored_path: &str) -> OpenBookResult {
     // Route by the stored book's type (the path is the copy under the app
     // data dir; unknown books fall back to the pdfium path).
     let book = {
         let conn = db::db();
-        book_repo::find_by_stored_path(&conn, &stored_path)
+        book_repo::find_by_stored_path(&conn, stored_path)
     };
     let is_image = matches!(book.as_ref(), Ok(Some(b)) if b.file_type == BookType::Image);
     OPENED_IMAGE.store(is_image, Ordering::Relaxed);
     let result = if is_image {
-        match pdf::open_image(&stored_path) {
+        match pdf::open_image(stored_path) {
             Ok(count) => OpenBookResult {
                 page_count: count,
                 has_outline: false, // images have no outline
@@ -767,7 +778,7 @@ pub async fn open_book(stored_path: String) -> OpenBookResult {
             Err(e) => open_error(e),
         }
     } else {
-        match pdf::open(&stored_path) {
+        match pdf::open(stored_path) {
             Ok(count) => {
                 let has_outline = pdf::outline().map(|e| !e.is_empty()).unwrap_or(false);
                 // Heal a missing cover: legacy books have no cover_path, and
@@ -824,7 +835,13 @@ pub async fn render_page(book_id: i64, page: i64, zoom: f64, dpi_scale: f64) -> 
     // `book_id` is accepted for API symmetry but the active document is used;
     // the caller must have opened this book via `open_book` first.
     let _ = book_id;
-    page_render_result(current_bitmap(page, zoom as f32, dpi_scale as f32))
+    let (zoom, dpi_scale) = (zoom as f32, dpi_scale as f32);
+    // pdfium rendering takes the global PDFIUM_LOCK and is pure CPU work:
+    // run it on the blocking pool so it never occupies an async worker.
+    match tokio::task::spawn_blocking(move || current_bitmap(page, zoom, dpi_scale)).await {
+        Ok(result) => page_render_result(result),
+        Err(e) => render_task_error(e),
+    }
 }
 
 /// Render a small thumbnail for the sidebar (FEATURES 3.4.1 / 7.3).
@@ -832,23 +849,99 @@ pub async fn render_page(book_id: i64, page: i64, zoom: f64, dpi_scale: f64) -> 
 /// Async: rendering is heavyweight and must not block the UI.
 pub async fn render_thumbnail(book_id: i64, page: i64, max_size: u32) -> PageRenderResult {
     let _ = book_id;
-    page_render_result(current_thumbnail(page, max_size))
+    match tokio::task::spawn_blocking(move || current_thumbnail(page, max_size)).await {
+        Ok(result) => page_render_result(result),
+        Err(e) => render_task_error(e),
+    }
 }
 
 /// Fetch the document outline (FEATURES 3.4.2).
 ///
 /// Async: pdfium bookmark traversal can be slow on large documents.
 pub async fn get_outline(book_id: i64) -> OutlineResult {
-    let _ = book_id;
-    match pdf::outline() {
-        Ok(entries) => OutlineResult {
-            entries,
-            error: None,
-        },
-        Err(e) => OutlineResult {
-            entries: Vec::new(),
-            error: Some(e.to_string()),
-        },
+    // pdfium gives the document's own outline; the user's edits (rename /
+    // hide / reorder / added bookmarks) are merged over it so the UI only ever
+    // sees one tree. The PDF file is untouched (v12, pdf::outline_edit).
+    let base = match tokio::task::spawn_blocking(pdf::outline).await {
+        Ok(Ok(entries)) => entries,
+        Ok(Err(e)) => {
+            return OutlineResult {
+                entries: Vec::new(),
+                error: Some(e.to_string()),
+            }
+        }
+        Err(e) => {
+            return OutlineResult {
+                entries: Vec::new(),
+                error: Some(format!("读取目录任务失败: {e}")),
+            }
+        }
+    };
+    let overrides = {
+        let conn = db::db();
+        outline_repo::list(&conn, book_id).unwrap_or_default()
+    };
+    OutlineResult {
+        entries: pdf::outline_edit::merge(base, &overrides),
+        error: None,
+    }
+}
+
+/// Save one user edit of the outline (rename / hide / reorder / bookmark).
+///
+/// `entry_key` addresses a document node as `pdf:0.1.2` (sibling-index path)
+/// or names a user bookmark as `bm:<anything unique>`. Passing `None` for
+/// `title` / `page` / `order_index` keeps the document's own value; `hidden`
+/// removes the node from the merged tree without touching the file.
+///
+/// Returns 1 on success, 0 on failure.
+#[allow(clippy::too_many_arguments)] // mirrors the override's column set
+pub fn save_outline_override(
+    book_id: i64,
+    entry_key: String,
+    parent_key: Option<String>,
+    title: Option<String>,
+    page: Option<i64>,
+    order_index: Option<i64>,
+    hidden: bool,
+) -> i32 {
+    let entry = crate::pdf::outline_edit::OutlineOverride {
+        entry_key,
+        parent_key,
+        title,
+        page,
+        order_index,
+        hidden,
+    };
+    let conn = db::db();
+    match outline_repo::upsert(&conn, book_id, &entry) {
+        Ok(_) => 1,
+        Err(e) => {
+            tracing::warn!(?e, "save_outline_override failed");
+            0
+        }
+    }
+}
+
+/// Remove one user edit, restoring the document's own value for that node.
+pub fn delete_outline_override(book_id: i64, entry_key: String) -> i32 {
+    let conn = db::db();
+    match outline_repo::delete(&conn, book_id, &entry_key) {
+        Ok(true) => 1,
+        _ => 0,
+    }
+}
+
+/// Drop every edit for the book (`恢复原始目录`). Returns the number of
+/// overrides removed.
+pub fn reset_outline(book_id: i64) -> i32 {
+    let conn = db::db();
+    match outline_repo::delete_all(&conn, book_id) {
+        Ok(n) => n as i32,
+        Err(e) => {
+            tracing::warn!(?e, "reset_outline failed");
+            -1
+        }
     }
 }
 
@@ -927,6 +1020,20 @@ fn current_page_has_text(page: i64) -> bool {
         pdf::page_image_has_text(page).unwrap_or(false)
     } else {
         pdf::page_has_text(page).unwrap_or(false)
+    }
+}
+
+/// Shape a failed `spawn_blocking` join into the FFI render result.
+///
+/// Only reachable if the render task panicked or the runtime is shutting
+/// down; the caller gets an empty bitmap plus a readable message instead of
+/// a stuck frame.
+fn render_task_error(e: tokio::task::JoinError) -> PageRenderResult {
+    PageRenderResult {
+        width: 0,
+        height: 0,
+        rgba: Vec::new(),
+        error: Some(format!("渲染任务失败: {e}")),
     }
 }
 
@@ -1100,11 +1207,15 @@ pub struct ExportResult {
 /// Async: pdfium text traversal is heavyweight and must not block the UI.
 pub async fn extract_text(book_id: i64, page: i64) -> CharBoxResult {
     let _ = book_id;
-    match current_boxes(page) {
-        Ok(boxes) => CharBoxResult { boxes, error: None },
-        Err(e) => CharBoxResult {
+    match tokio::task::spawn_blocking(move || current_boxes(page)).await {
+        Ok(Ok(boxes)) => CharBoxResult { boxes, error: None },
+        Ok(Err(e)) => CharBoxResult {
             boxes: Vec::new(),
             error: Some(e.to_string()),
+        },
+        Err(e) => CharBoxResult {
+            boxes: Vec::new(),
+            error: Some(format!("提取字符框任务失败: {e}")),
         },
     }
 }
@@ -1409,6 +1520,34 @@ fn resolve_ai_image_path(rel: &str) -> Option<String> {
 /// Delete one conversation window (its messages cascade; their persisted
 /// screenshots are removed from disk too). Returns 1 if the window existed,
 /// 0 otherwise (6.5.3 per-window deletion).
+/// Clear every message of a thread but keep the thread itself, so the panel
+/// stays where it is and merely starts a fresh conversation. Screenshots of
+/// the removed turns are deleted too -- they are useless once their rows are
+/// gone, and they are the bulk of the on-disk footprint.
+///
+/// Returns 1 on success (including "already empty"), 0 on failure.
+pub fn clear_thread_messages(thread_id: i64) -> i32 {
+    let images: Vec<String> = {
+        let conn = db::db();
+        let images: Vec<String> = ai_repo::list_messages(&conn, thread_id)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|m| m.image_path)
+            .collect();
+        match ai_repo::clear_messages(&conn, thread_id) {
+            Ok(_) => images,
+            Err(e) => {
+                tracing::warn!(?e, "clear_thread_messages failed");
+                return 0;
+            }
+        }
+    };
+    for path in images {
+        let _ = std::fs::remove_file(&path);
+    }
+    1
+}
+
 pub fn delete_ai_thread(thread_id: i64) -> i32 {
     // Collect the screenshots before the rows cascade so the files can be
     // cleaned up (they are not worth keeping after the conversation).
@@ -1587,6 +1726,19 @@ fn ensure_api_key(config: &AiConfig, sink: &StreamSink<String>) -> bool {
     }
 }
 
+/// Vision guard: the key actually used may come from the independent vision
+/// config when the general model is text-only, so the check follows the same
+/// routing as the request itself ([`ai::vision_route`]) instead of hard-coding
+/// `config.api_key`.
+fn ensure_vision_api_key(config: &AiConfig, sink: &StreamSink<String>) -> bool {
+    if ai::vision_route(config).1.trim().is_empty() {
+        let _ = sink.add_error(NO_API_KEY_MSG.to_string());
+        true
+    } else {
+        false
+    }
+}
+
 /// A synthetic system message carrying the composed system prompt (never
 /// persisted -- id/thread are placeholders).
 fn system_message(content: String) -> AiMessage {
@@ -1604,9 +1756,21 @@ fn system_message(content: String) -> AiMessage {
 /// Prepend [system] to the thread history, or use it alone when the user
 /// turned `include_book_history` off. Both the main text path and the
 /// built-in-search path assemble messages through this helper.
+///
+/// `history_window` caps how many trailing turns are sent (0 = no cap). One
+/// turn is a user message plus its answer, so the window keeps `2 * N`
+/// messages; the cap exists because long threads otherwise grow the request
+/// without bound and eventually overflow the model's context.
 fn history_with_system(config: &AiConfig, history: &[AiMessage], system: String) -> Vec<AiMessage> {
     let mut messages = if config.include_book_history {
-        history.to_vec()
+        let window = config.history_window.max(0) as usize;
+        if window == 0 {
+            history.to_vec()
+        } else {
+            let keep = window * 2;
+            let start = history.len().saturating_sub(keep);
+            history[start..].to_vec()
+        }
     } else {
         Vec::new()
     };
@@ -1705,7 +1869,7 @@ pub async fn stream_chat(
 /// composited layer), so what the model sees is exactly what was selected.
 pub async fn stream_vision_png(png: Vec<u8>, sink: StreamSink<String>) {
     let config = get_ai_config();
-    if ensure_api_key(&config, &sink) {
+    if ensure_vision_api_key(&config, &sink) {
         return;
     }
     if png.is_empty() {
@@ -1860,7 +2024,13 @@ pub struct ScanPageResult {
 /// image page). Drives the "扫描识别" prompt in the reader.
 pub async fn page_has_text(book_id: i64, page: i64) -> bool {
     let _ = book_id;
-    current_page_has_text(page)
+    match tokio::task::spawn_blocking(move || current_page_has_text(page)).await {
+        Ok(has_text) => has_text,
+        Err(e) => {
+            tracing::warn!(?e, "page_has_text task failed");
+            false
+        }
+    }
 }
 
 /// The cached scan result for a page, if any (FEATURES 7.1.4). The Flutter
@@ -2920,4 +3090,5 @@ mod tests {
         // Chat is already verbatim regardless of the flag.
         assert_eq!(wrap_input(AiActionType::Chat, typed, false, "n"), typed);
     }
+
 }
