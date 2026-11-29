@@ -12,7 +12,7 @@
 %global __requires_exclude_from ^%{_libdir}/zhiyue/lib/.*$
 
 Name:           ZhiYue
-Version:        1.0.0
+Version:        1.1.0
 Release:        1%{?dist}
 Summary:        智阅 - AI-powered local PDF/image reader
 License:        GPL-3.0-only
@@ -79,6 +79,10 @@ install -m 644 %{_sourcedir}/LICENSE %{buildroot}%{_datadir}/licenses/zhiyue/LIC
 %{_datadir}/icons/hicolor/512x512/apps/zhiyue.png
 
 %changelog
+* Sat Nov 29 2026 ZhiYue <zhiyue@localhost> - 1.1.0-1
+- Windows gains the RetainPDF translation engine (对照阅读 parity with
+  Linux); outline editing, AI history window, background OCR model copy.
+
 * Thu Sep 10 2026 ZhiYue <zhiyue@localhost> - 1.0.0-1
 - First stable release.
 

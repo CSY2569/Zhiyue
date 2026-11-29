@@ -25,7 +25,7 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 BUNDLE="$PROJECT_ROOT/build/linux/x64/release/bundle"
 DIST="$PROJECT_ROOT/dist"
 TOOLS="$PROJECT_ROOT/.packaging-tools"
-VERSION="${1:-1.0.0}"
+VERSION="${1:-1.1.0}"
 
 ENGINE_SRC="${RBWA_RETAIN_ENGINE_SRC:-$PROJECT_ROOT/engine-dev/retainpdf}"
 if [ ! -f "$ENGINE_SRC/engine.json" ]; then
