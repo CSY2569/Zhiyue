@@ -1,5 +1,8 @@
 allprojects {
     repositories {
+        // 同上：阿里云镜像在前，官方源作为回落。
+        maven { url = uri("https://maven.aliyun.com/repository/google") }
+        maven { url = uri("https://maven.aliyun.com/repository/public") }
         google()
         mavenCentral()
     }

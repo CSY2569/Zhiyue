@@ -14,6 +14,18 @@ val rbwaCargoProfile: String =
 val rbwaRustDir: File = rootProject.projectDir.parentFile.resolve("rust")
 val rbwaJniLibsDir: File = projectDir.resolve("src/main/jniLibs")
 
+// Release signing: credentials live in android/key.properties (gitignored).
+// Without that file the release build falls back to the debug key so a fresh
+// checkout can still `flutter run --release`. Keeping ONE stable keystore is
+// what makes future versions installable as updates -- a new key cannot
+// overwrite an installed app, it forces an uninstall and loses user data.
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+
 android {
     namespace = "work.csywxk.icefish_zhiyue"
     compileSdk = flutter.compileSdkVersion
@@ -40,12 +52,26 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            if (keystorePropertiesFile.exists()) {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // Release signing is wired by scripts/build_android.sh when
-            // android/key.properties exists; debug keys keep a fresh checkout
-            // able to run `flutter run --release`.
-            signingConfig = signingConfigs.getByName("debug")
+            // A stable key lets every future version install as an UPDATE.
+            // Falling back to debug keeps a fresh checkout buildable.
+            signingConfig = if (keystorePropertiesFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 
@@ -60,6 +86,11 @@ android {
             // 16KB page alignment (Android 15+): native libs must stay
             // uncompressed and page-aligned in the APK.
             useLegacyPackaging = false
+            // copyCppShared stages libc++_shared.so into src/main/jniLibs,
+            // which AGP also scans as a source dir -- the same path then
+            // arrives twice and mergeReleaseJniLibFolders fails with
+            // "Duplicate resources". Keep the first copy.
+            pickFirsts += "**/libc++_shared.so"
         }
     }
 
