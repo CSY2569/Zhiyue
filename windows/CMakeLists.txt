@@ -131,6 +131,17 @@ else()
   message(WARNING "pdfium.dll not found at ${RBWA_PDFIUM_LIB} -- fetch it before building")
 endif()
 
+# RetainPDF translation engine, optional at build time. The Rust side resolves
+# <exe dir>/retainpdf first (translate/engine.rs), so the assembled engine is
+# installed as a sibling directory of the executable.
+set(RBWA_ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../engine-dev/retainpdf")
+if(EXISTS "${RBWA_ENGINE_DIR}/engine.json")
+  install(DIRECTORY "${RBWA_ENGINE_DIR}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+    COMPONENT Runtime)
+else()
+  message(WARNING "translation engine not assembled -- 对照阅读 will report 引擎未找到")
+endif()
+
 # OCR models (PP-OCRv4), optional at build time: the core resolves
 # <exe dir>/models at runtime and reports "models not installed" if absent.
 set(RBWA_MODELS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../rust/models")

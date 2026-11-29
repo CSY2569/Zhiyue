@@ -39,6 +39,15 @@ else
   bash "$SCRIPT_DIR/download_ocr_models.sh" --all --dir "$BUNDLE/models"
 fi
 du -sh "$BUNDLE/models"
+echo "==> RetainPDF engine (对照阅读, optional)"
+if [ -d "$BUNDLE/retainpdf" ]; then
+  echo "    engine already present in bundle"
+elif [ -f "$SCRIPT_DIR/../engine-dev/retainpdf/engine.json" ]; then
+  cp -a "$SCRIPT_DIR/../engine-dev/retainpdf" "$BUNDLE/retainpdf"
+  echo "    staged engine from engine-dev"
+else
+  echo "    no engine assembled; 对照阅读 will report 引擎未找到"
+fi
 
 # ---------------------------------------------------------------------------
 echo "==> .deb (ar-based, no dpkg toolchain needed)"

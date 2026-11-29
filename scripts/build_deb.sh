@@ -44,6 +44,9 @@ cp "$BUNDLE"/lib/*.so "$DATA/usr/lib/zhiyue/lib/"
 cp -r "$BUNDLE/data" "$DATA/usr/lib/zhiyue/data"
 # OCR models ship next to the executable (Rust resolves <exe dir>/models).
 cp -r "$BUNDLE/models" "$DATA/usr/lib/zhiyue/models"
+if [ -d "$BUNDLE/retainpdf" ]; then
+  cp -r "$BUNDLE/retainpdf" "$DATA/usr/lib/zhiyue/retainpdf"
+fi
 ln -s ../lib/zhiyue/ZhiYue "$DATA/usr/bin/ZhiYue"
 cp "$PROJECT_ROOT/packaging/ZhiYue.desktop" "$DATA/usr/share/applications/"
 cp "$PROJECT_ROOT/packaging/icon/zhiyue.png" \

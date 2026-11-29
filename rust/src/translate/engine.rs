@@ -118,8 +118,22 @@ pub fn engine_disk_usage() -> i64 {
 
 /// Interpreter running the pipeline (standalone CPython; no venv).
 pub fn python_executable() -> PathBuf {
+    // The engine directory is assembled per platform: the Linux build ships a
+    // uv-managed CPython at python/bin/python3.11, the Windows build a
+    // python-build-standalone/embeddable runtime at python/python.exe.
+    #[cfg(windows)]
+    {
+        return engine_dir().join("python").join("python.exe");
+    }
+    #[cfg(not(windows))]
     engine_dir().join("python").join("bin").join("python3.11")
 }
+
+/// File name of the Typst CLI inside `<engine>/bin`.
+#[cfg(windows)]
+const TYPST_BIN_NAME: &str = "typst.exe";
+#[cfg(not(windows))]
+const TYPST_BIN_NAME: &str = "typst";
 
 /// Command-line args invoking the pipeline CLI (module entry point).
 pub fn pipeline_argv() -> [&'static str; 2] {
@@ -137,7 +151,8 @@ pub fn runtime_env(job_tmp: &Path, book_id: i64) -> Vec<(String, String)> {
     let s = |p: PathBuf| p.to_string_lossy().to_string();
     vec![
         ("PYTHONPATH".into(), s(engine.join("site-packages"))),
-        ("TYPST_BIN".into(), s(engine.join("bin").join("typst"))),
+        // Windows ships typst.exe; Unix keeps the extension-less binary.
+        ("TYPST_BIN".into(), s(engine.join("bin").join(TYPST_BIN_NAME))),
         (
             "TYPST_PACKAGE_PATH".into(),
             s(engine.join("typst-packages")),
