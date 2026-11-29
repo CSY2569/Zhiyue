@@ -30,8 +30,10 @@ ArchitecturesInstallIn64BitMode=x64
 PrivilegesRequired=admin
 UninstallDisplayIcon={app}\{#AppExe}
 
-[Languages]
-Name: "zh"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+; Inno Setup 6 只随附少数语言文件，简体中文（ChineseSimplified.isl）需要单独下载。
+; 没有它时向导用默认英文界面——安装包本身的功能不受影响。
+; 需要中文向导：把 ChineseSimplified.isl 放进 Inno 的 Languages 目录，再取消下一行注释。
+; #include "compiler:Languages\ChineseSimplified.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; Flags: unchecked
