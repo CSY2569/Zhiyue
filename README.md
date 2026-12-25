@@ -196,6 +196,11 @@ bash scripts/build_retain_bundle.sh
 当前产物量级（2026-12，x86_64）：deb ~357MB · rpm ~320MB · AppImage ~213MB（无引擎）/
 ~325MB（含引擎）。脚本对沙箱构建友好：rpmbuild 临时目录落在构建树内、appimagetool
 免 FUSE 运行、models 优先从仓库内 android assets 或本机 dev 数据目录复制（离线可重建）。
+含引擎 AppImage 构建完成后会自动把桌面 / rofi 启动链指向新包：稳定软链接
+`~/AppImage/ZhiYue-retainpdf.AppImage` → `dist/` 最新含引擎包，
+`~/.local/share/applications/zhiyue.desktop` 的 Exec/TryExec 指向该稳定链接
+（版本号变化无需改桌面条目；脚本 `scripts/update_launcher.sh` 可单独重跑，
+`ZHIYUE_SKIP_LAUNCHER=1` 可跳过自动更新）。
 
 安装与使用方式见 [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md)。
 

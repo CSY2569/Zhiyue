@@ -131,3 +131,12 @@ if [ ! -f "$OUT" ]; then
 fi
 echo
 echo "==> Done: $OUT ($(du -h "$OUT" | cut -f1))"
+
+# Point the desktop / rofi launcher at this build (stable link name, so a
+# version bump never needs a desktop-file edit). Non-fatal: a sandboxed build
+# may not be able to write to $HOME -- run scripts/update_launcher.sh on the
+# host in that case, or set ZHIYUE_SKIP_LAUNCHER=1 to opt out.
+if [ "${ZHIYUE_SKIP_LAUNCHER:-}" != "1" ]; then
+  bash "$SCRIPT_DIR/update_launcher.sh" "$OUT" \
+    || echo "!! launcher link not updated -- run: bash scripts/update_launcher.sh \"$OUT\"" >&2
+fi
