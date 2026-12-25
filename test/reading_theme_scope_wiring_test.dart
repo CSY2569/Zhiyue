@@ -3,13 +3,15 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('app.dart resolves the reading theme into the global MaterialApp theme',
+  test('app.dart resolves the skin and theme mode into the global theme',
       () {
     final src = File('lib/app.dart').readAsStringSync();
-    expect(src.contains('forReadingTheme('), isTrue,
+    expect(src.contains('forSkin('), isTrue,
         reason:
-            'app.dart must pass AppTheme.forReadingTheme(effective) as the '
-            'app-wide theme so the whole UI follows the reading theme');
+            'app.dart must build the app-wide theme from AppTheme.forSkin so '
+            'the whole UI follows the active skin and light/dark mode');
+    expect(src.contains('forReadingTheme('), isFalse,
+        reason: 'the legacy reading-theme entry point was removed');
   });
 
   test('reader page no longer applies a local reading-theme scope', () {

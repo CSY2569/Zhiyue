@@ -55,3 +55,19 @@ class ThemeController extends Notifier<ThemeMode> {
 /// Riverpod provider for the active theme mode.
 final themeControllerProvider =
     NotifierProvider<ThemeController, ThemeMode>(ThemeController.new);
+
+/// Flips the app's light/dark mode.
+///
+/// Explicit modes swap directly; `system` resolves against the currently
+/// effective [Brightness] and stores the opposite as an explicit mode, so the
+/// toggle always lands somewhere visible.
+ThemeMode toggledThemeMode(ThemeMode current, Brightness effective) {
+  switch (current) {
+    case ThemeMode.light:
+      return ThemeMode.dark;
+    case ThemeMode.dark:
+      return ThemeMode.light;
+    case ThemeMode.system:
+      return effective == Brightness.dark ? ThemeMode.light : ThemeMode.dark;
+  }
+}

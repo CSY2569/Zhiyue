@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/theme/app_theme.dart';
 import 'package:rbwa/core/theme/layout_metrics.dart';
 import 'package:rbwa/core/widgets/app_overlay.dart';
@@ -135,13 +136,17 @@ void main() {
       (tester) async {
     final theme = AppTheme.light();
     final scheme = theme.colorScheme;
+    final lightSkin = SkinColors.of(AppSkin.editorial, Brightness.light);
     expect(theme.popupMenuTheme.color, scheme.surfaceContainerLow);
     expect(
       (theme.popupMenuTheme.shape as RoundedRectangleBorder).borderRadius,
-      BorderRadius.circular(Golden.radiusPanel),
+      BorderRadius.circular(lightSkin.radiusPanel),
     );
     expect(theme.snackBarTheme.behavior, SnackBarBehavior.floating);
-    expect(theme.bottomSheetTheme.backgroundColor, Colors.transparent);
-    expect(theme.chipTheme.shape, isA<StadiumBorder>());
+    expect(theme.bottomSheetTheme.backgroundColor, lightSkin.surface);
+    final chipShape = theme.chipTheme.shape;
+    expect(chipShape, isA<RoundedRectangleBorder>());
+    expect((chipShape as RoundedRectangleBorder).borderRadius,
+        BorderRadius.circular(lightSkin.radiusSmall));
   });
 }

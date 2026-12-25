@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/theme/app_theme.dart';
 import 'package:rbwa/core/theme/reading_theme.dart';
 import 'package:rbwa/features/reader/widgets/themed_page_image.dart';
@@ -23,7 +24,8 @@ void main() {
       (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.forReadingTheme(ReadingTheme.night),
+        theme: AppTheme.forSkin(AppSkin.editorial, Brightness.dark,
+            palette: ReadingPalette.night),
         home: Scaffold(body: ThemedPageImage(image: whiteImage)),
       ),
     );
@@ -38,7 +40,8 @@ void main() {
       (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.forReadingTheme(ReadingTheme.paper),
+        theme: AppTheme.forSkin(AppSkin.editorial, Brightness.light,
+            palette: ReadingPalette.paper),
         home: Scaffold(body: ThemedPageImage(image: whiteImage)),
       ),
     );

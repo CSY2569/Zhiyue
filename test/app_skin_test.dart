@@ -5,6 +5,7 @@ import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/theme/app_theme.dart';
 import 'package:rbwa/core/theme/reading_theme.dart';
 import 'package:rbwa/core/theme/skin_controller.dart';
+import 'package:rbwa/core/theme/theme_controller.dart';
 import 'package:rbwa/core/theme/theme_migration.dart';
 import 'package:rbwa/data/repositories/settings_repository.dart';
 
@@ -17,6 +18,17 @@ class _ThrowingSettings extends FakeSettings {
 }
 
 void main() {
+  test('toggledThemeMode flips explicit and system modes', () {
+    expect(toggledThemeMode(ThemeMode.light, Brightness.light),
+        ThemeMode.dark);
+    expect(toggledThemeMode(ThemeMode.dark, Brightness.dark),
+        ThemeMode.light);
+    expect(toggledThemeMode(ThemeMode.system, Brightness.dark),
+        ThemeMode.light);
+    expect(toggledThemeMode(ThemeMode.system, Brightness.light),
+        ThemeMode.dark);
+  });
+
   test('each skin has distinct light/dark tokens matching the spec', () {
     expect(SkinColors.of(AppSkin.editorial, Brightness.light).background,
         const Color(0xFFF4F0E8));

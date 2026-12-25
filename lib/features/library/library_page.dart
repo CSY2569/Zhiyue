@@ -5,8 +5,6 @@ import 'package:lucide_flutter/lucide_flutter.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:rbwa/core/theme/layout_metrics.dart';
-import 'package:rbwa/core/theme/reading_theme.dart';
-import 'package:rbwa/core/theme/reading_theme_controller.dart';
 import 'package:rbwa/core/theme/theme_controller.dart';
 import 'package:rbwa/core/widgets/confirm_dialog.dart';
 import 'package:rbwa/core/widgets/empty_state.dart';
@@ -109,20 +107,18 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
 
   /// Light <-> dark switch for the shelf header.
   ///
-  /// Acts on the reading-theme choice (the same setting the settings page
-  /// owns) so it works for every selection, not just 「跟随亮度」: the old
-  /// implementation flipped the legacy [ThemeMode], which only participates
-  /// while the choice is `auto`.
+  /// Flips the app-wide [ThemeMode] so the library, settings, title bar and
+  /// reader all follow the switch. Under `system` it resolves the effective
+  /// brightness first and stores the opposite as an explicit mode.
   void _toggleTheme(BuildContext context, WidgetRef ref) {
-    final choice = ref.read(readingThemeControllerProvider);
-    final effective = resolveReadingTheme(
-      choice,
-      ref.read(themeControllerProvider),
-      MediaQuery.platformBrightnessOf(context),
-    );
+    final mode = ref.read(themeControllerProvider);
+    final platform = MediaQuery.platformBrightnessOf(context);
+    final effective = mode == ThemeMode.system
+        ? platform
+        : (mode == ThemeMode.dark ? Brightness.dark : Brightness.light);
     ref
-        .read(readingThemeControllerProvider.notifier)
-        .set(toggledReadingTheme(effective));
+        .read(themeControllerProvider.notifier)
+        .set(toggledThemeMode(mode, effective));
   }
 
   /// Guards against a double tap pushing two reader routes (a `push` no

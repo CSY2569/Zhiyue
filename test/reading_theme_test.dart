@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/theme/app_theme.dart';
 import 'package:rbwa/core/theme/reading_theme.dart';
 
@@ -120,23 +121,28 @@ void main() {
     });
   });
 
-  group('AppTheme.forReadingTheme', () {
-    test('night yields dark brightness and canvas surface', () {
-      final t = AppTheme.forReadingTheme(ReadingTheme.night);
-      expect(t.brightness, Brightness.dark);
-      expect(t.scaffoldBackgroundColor, ReadingPalette.night.canvas);
-      expect(
-          t.colorScheme.surfaceContainerLow, ReadingPalette.night.pageCard);
-      expect(t.colorScheme.surfaceContainerHighest,
-          ReadingPalette.night.placeholder);
-      expect(t.extension<ReadingPalette>()?.theme, ReadingTheme.night);
+  group('AppTheme.forSkin', () {
+    test('skin and brightness drive the scheme; palette rides along', () {
+      final light = AppTheme.forSkin(AppSkin.editorial, Brightness.light,
+          palette: ReadingPalette.paper);
+      expect(light.brightness, Brightness.light);
+      expect(light.colorScheme.surface,
+          SkinColors.of(AppSkin.editorial, Brightness.light).background);
+      expect(light.extension<ReadingPalette>()?.theme, ReadingTheme.paper);
+      final dark = AppTheme.forSkin(AppSkin.graphite, Brightness.dark,
+          palette: ReadingPalette.night);
+      expect(dark.brightness, Brightness.dark);
+      expect(dark.colorScheme.surface,
+          SkinColors.of(AppSkin.graphite, Brightness.dark).background);
+      expect(dark.extension<ReadingPalette>()?.theme, ReadingTheme.night);
     });
-    test('parchment yields light brightness and canvas surface', () {
-      final t = AppTheme.forReadingTheme(ReadingTheme.parchment);
-      expect(t.brightness, Brightness.light);
-      expect(t.scaffoldBackgroundColor, ReadingPalette.parchment.canvas);
-      expect(
-          t.extension<ReadingPalette>()?.theme, ReadingTheme.parchment);
+    test('the reading palette never changes the color scheme', () {
+      final paper = AppTheme.forSkin(AppSkin.editorial, Brightness.light,
+          palette: ReadingPalette.paper);
+      final night = AppTheme.forSkin(AppSkin.editorial, Brightness.light,
+          palette: ReadingPalette.night);
+      expect(night.colorScheme.surface, paper.colorScheme.surface);
+      expect(night.extension<ReadingPalette>()?.theme, ReadingTheme.night);
     });
     test('stock light/dark themes carry a default palette', () {
       expect(AppTheme.light().extension<ReadingPalette>()?.theme,

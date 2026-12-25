@@ -7,6 +7,7 @@ import 'package:rbwa/platform/platform_host.dart';
 import 'package:rbwa/core/theme/app_theme.dart';
 import 'package:rbwa/core/theme/reading_theme.dart';
 import 'package:rbwa/core/theme/reading_theme_controller.dart';
+import 'package:rbwa/core/theme/skin_controller.dart';
 import 'package:rbwa/data/repositories/reader_repository.dart';
 import 'package:rbwa/features/library/providers/library_providers.dart';
 import 'package:rbwa/features/reader/providers/bitmap_cache.dart';
@@ -16,12 +17,12 @@ import 'package:rbwa/router/app_router.dart';
 
 /// Root widget for the RBWA application.
 ///
-/// Resolves the effective reading theme (FEATURES 8.11) and installs it as
-/// the app-wide [MaterialApp] theme -- the library, settings, title bar and
-/// reader all follow it. `auto` follows the platform brightness (the legacy
-/// `theme` mode key still participates so old dark-mode picks keep working);
-/// the [WidgetsBindingObserver] re-resolves when the system switches
-/// brightness. The frameless title bar is hosted by the router's
+/// Resolves the app-wide theme from the [AppSkin] × effective brightness
+/// (the theme mode, or the platform brightness under `system`) and attaches
+/// the reading palette for the effective reading theme (FEATURES 8.11). The
+/// library, settings, title bar and reader all follow it; the
+/// [WidgetsBindingObserver] re-resolves when the system switches brightness.
+/// The frameless title bar is hosted by the router's
 /// [ShellRoute] (see `app_router.dart`), which keeps it above the route
 /// outlet so it persists across library / reader / settings routes while
 /// still reacting to navigation.
@@ -94,14 +95,22 @@ class _RbwaAppState extends ConsumerState<RbwaApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final skin = ref.watch(skinControllerProvider);
     final choice = ref.watch(readingThemeControllerProvider);
     final mode = ref.watch(themeControllerProvider);
     final platform = View.of(context).platformDispatcher.platformBrightness;
+    final brightness = mode == ThemeMode.system
+        ? platform
+        : (mode == ThemeMode.dark ? Brightness.dark : Brightness.light);
     final effective = resolveReadingTheme(choice, mode, platform);
     return MaterialApp.router(
       title: '智阅',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.forReadingTheme(effective),
+      theme: AppTheme.forSkin(
+        skin,
+        brightness,
+        palette: readingPaletteFor(effective),
+      ),
       routerConfig: appRouter,
       scaffoldMessengerKey: _messengerKey,
       // Platform wrapper: on Android this installs the refresh-rate policy
