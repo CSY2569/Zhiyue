@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 /// The three app skins (皮肤) — see docs/superpowers/specs/2026-12-25-app-skins-design.md.
@@ -60,6 +61,40 @@ class SkinColors {
         (AppSkin.warm, Brightness.light) => _warmLight,
         (AppSkin.warm, Brightness.dark) => _warmDark,
       };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SkinColors && other.runtimeType == runtimeType &&
+          other.background == background &&
+          other.surface == surface &&
+          other.card == card &&
+          other.text == text &&
+          other.muted == muted &&
+          other.accent == accent &&
+          other.onAccent == onAccent &&
+          other.accentContainer == accentContainer &&
+          other.onAccentContainer == onAccentContainer &&
+          other.secondary == secondary &&
+          other.onSecondary == onSecondary &&
+          other.error == error &&
+          other.hairline == hairline &&
+          other.radiusSmall == radiusSmall &&
+          other.radiusMedium == radiusMedium &&
+          other.radiusPanel == radiusPanel &&
+          other.cardRadius == cardRadius &&
+          listEquals(other.panelShadow, panelShadow) &&
+          listEquals(other.coverShadow, coverShadow) &&
+          other.serifTitles == serifTitles;
+
+  @override
+  int get hashCode => Object.hashAll([
+        background, surface, card, text, muted, accent, onAccent,
+        accentContainer, onAccentContainer, secondary, onSecondary, error,
+        hairline, radiusSmall, radiusMedium, radiusPanel, cardRadius,
+        Object.hashAll(panelShadow), Object.hashAll(coverShadow),
+        serifTitles,
+      ]);
 
   static const _editorialLight = SkinColors(
     background: Color(0xFFF4F0E8), surface: Color(0xFFEFEAE0), card: Color(0xFFFBF8F1),
@@ -160,6 +195,7 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
     required this.panelRadius,
     required this.cardRadius,
     required this.radiusMedium,
+    required this.radiusSmall,
     required this.panelShadow,
     required this.coverShadow,
     required this.serifTitles,
@@ -173,7 +209,7 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
   final SkinBookTileStyle bookTileStyle;
   final SkinButtonStyle buttonStyle;
   final Color accent, onAccent, mutedText, hairline, cardColor;
-  final double panelRadius, cardRadius, radiusMedium;
+  final double panelRadius, cardRadius, radiusMedium, radiusSmall;
   final List<BoxShadow> panelShadow, coverShadow;
   final bool serifTitles;
 
@@ -214,6 +250,7 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
       panelRadius: t.radiusPanel,
       cardRadius: t.cardRadius,
       radiusMedium: t.radiusMedium,
+      radiusSmall: t.radiusSmall,
       panelShadow: t.panelShadow,
       coverShadow: t.coverShadow,
       serifTitles: t.serifTitles,
@@ -227,7 +264,7 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
     SkinBookTileStyle? bookTileStyle, SkinButtonStyle? buttonStyle,
     Color? accent, Color? onAccent, Color? mutedText, Color? hairline,
     Color? cardColor, double? panelRadius, double? cardRadius,
-    double? radiusMedium,
+    double? radiusMedium, double? radiusSmall,
     List<BoxShadow>? panelShadow, List<BoxShadow>? coverShadow,
     bool? serifTitles,
   }) => SkinSpec(
@@ -246,6 +283,7 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
         panelRadius: panelRadius ?? this.panelRadius,
         cardRadius: cardRadius ?? this.cardRadius,
         radiusMedium: radiusMedium ?? this.radiusMedium,
+        radiusSmall: radiusSmall ?? this.radiusSmall,
         panelShadow: panelShadow ?? this.panelShadow,
         coverShadow: coverShadow ?? this.coverShadow,
         serifTitles: serifTitles ?? this.serifTitles,
@@ -257,4 +295,37 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
     // Skins never cross-fade (no transition animation); step at the midpoint.
     return t < 0.5 ? this : other;
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SkinSpec && other.runtimeType == runtimeType &&
+          other.skin == skin &&
+          other.brightness == brightness &&
+          other.searchStyle == searchStyle &&
+          other.filterStyle == filterStyle &&
+          other.railStyle == railStyle &&
+          other.bookTileStyle == bookTileStyle &&
+          other.buttonStyle == buttonStyle &&
+          other.accent == accent &&
+          other.onAccent == onAccent &&
+          other.mutedText == mutedText &&
+          other.hairline == hairline &&
+          other.cardColor == cardColor &&
+          other.panelRadius == panelRadius &&
+          other.cardRadius == cardRadius &&
+          other.radiusMedium == radiusMedium &&
+          other.radiusSmall == radiusSmall &&
+          listEquals(other.panelShadow, panelShadow) &&
+          listEquals(other.coverShadow, coverShadow) &&
+          other.serifTitles == serifTitles;
+
+  @override
+  int get hashCode => Object.hashAll([
+        skin, brightness, searchStyle, filterStyle, railStyle, bookTileStyle,
+        buttonStyle, accent, onAccent, mutedText, hairline, cardColor,
+        panelRadius, cardRadius, radiusMedium, radiusSmall,
+        Object.hashAll(panelShadow), Object.hashAll(coverShadow),
+        serifTitles,
+      ]);
 }

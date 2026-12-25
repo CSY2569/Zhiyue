@@ -103,7 +103,7 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
   final SkinBookTileStyle bookTileStyle;
   final SkinButtonStyle buttonStyle;
   final Color accent, onAccent, mutedText, hairline, overlayColor, overlayBorder, cardColor;
-  final double panelRadius, cardRadius;
+  final double panelRadius, cardRadius, radiusSmall;
   final List<BoxShadow> panelShadow, coverShadow;
   final bool serifTitles;
   // copyWith / lerp
@@ -118,6 +118,8 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
 | 书卡（`book_tile`） | 裸封面 + 投影、无外框 | 扁平封面 + 1px 描边、无投影 | 白色圆角卡（padding 10）+ 柔和阴影 |
 | 导入按钮 | 描边药丸 | 实心圆角 6 | 实心药丸 |
 | 标题栏（`app_title_bar`） | 纸色底 + 底部发丝线 | 石墨底 + 底部描边 | 奶油底（无底线） |
+
+P2 起 `SkinSpec`/`SkinColors` 按值相等。
 
 P1 组件读取方式：`final spec = Theme.of(context).extension<SkinSpec>()!;` 按字段分支。
 所有颜色/字体/圆角优先走 `Theme.of(context)` 的 scheme / textTheme / component themes，

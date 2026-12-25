@@ -156,4 +156,25 @@ void main() {
     expect(settings.writes.length, writesBefore);
     expect(settings.writes['theme'], 'dark');
   });
+
+  test('radiusSmall mirrors the per-skin token in SkinSpec', () {
+    expect(SkinSpec.of(AppSkin.editorial, Brightness.light).radiusSmall, 2);
+    expect(SkinSpec.of(AppSkin.graphite, Brightness.light).radiusSmall, 4);
+    expect(SkinSpec.of(AppSkin.warm, Brightness.dark).radiusSmall, 10);
+  });
+
+  test('SkinSpec and SkinColors compare by value', () {
+    expect(SkinSpec.of(AppSkin.editorial, Brightness.light),
+        SkinSpec.of(AppSkin.editorial, Brightness.light));
+    expect(SkinSpec.of(AppSkin.editorial, Brightness.light),
+        isNot(SkinSpec.of(AppSkin.graphite, Brightness.light)));
+    expect(SkinColors.of(AppSkin.warm, Brightness.dark),
+        SkinColors.of(AppSkin.warm, Brightness.dark));
+    expect(
+      SkinSpec.of(AppSkin.editorial, Brightness.light)
+          .copyWith(radiusSmall: 9)
+          .radiusSmall,
+      9,
+    );
+  });
 }
