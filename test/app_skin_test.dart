@@ -22,6 +22,16 @@ void main() {
         const Color(0xFFE0A458));
     expect(SkinColors.of(AppSkin.warm, Brightness.light).accent,
         const Color(0xFFC2673F));
+    // Editorial cover shadow is rgba(40,30,15,.12) per spec §3.3.
+    expect(SkinColors.of(AppSkin.editorial, Brightness.light).coverShadow.first.color,
+        const Color(0x1F281E0F));
+  });
+
+  test('parseAppSkin round-trips the known names and rejects others', () {
+    expect(parseAppSkin('editorial'), AppSkin.editorial);
+    expect(parseAppSkin('graphite'), AppSkin.graphite);
+    expect(parseAppSkin('warm'), AppSkin.warm);
+    expect(parseAppSkin('unknown'), isNull);
   });
 
   test('structural variants follow the spec table', () {
