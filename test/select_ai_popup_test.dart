@@ -3,15 +3,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:rbwa/data/repositories/settings_repository.dart';
+import 'package:rbwa/data/repositories/ai_repository.dart';
 import 'package:rbwa/features/annotation/models/selection.dart';
 import 'package:rbwa/features/annotation/providers/select_ai_popup_provider.dart';
 import 'package:rbwa/features/annotation/providers/selection_provider.dart';
+import 'package:rbwa/features/annotation/widgets/selection_ai_popup.dart';
 import 'package:rbwa/features/reader/providers/select_ai_popup_settings.dart';
 import 'package:rbwa/features/settings/widgets/reader_section.dart';
 import 'package:rbwa/features/settings/widgets/settings_draft.dart';
 import 'package:rbwa/platform/platform_host.dart';
+import 'package:rbwa/src/rust/models/ai.dart' show AiActionType;
 import 'package:rbwa/src/rust/models/annotation.dart' show NormRect;
 
+import 'helpers/fake_ai_repo.dart';
 import 'helpers/fake_settings.dart';
 
 class _TouchHost extends PlatformHost {
@@ -268,6 +272,92 @@ void main() {
       await c.read(selectAiPopupEnabledProvider.notifier).set(true);
       await tester.pump(const Duration(milliseconds: 300));
       expect(c.read(selectAiPopupProvider).visible, true);
+    });
+  });
+
+  group('popup card', () {
+    tearDown(() => PlatformHost.install(const _MouseHost()));
+
+    Selection sel() => Selection(
+          page: 0, anchorIndex: 0, currentIndex: 3, text: '测试文本',
+          lineRects: [NormRect(x: 0.1, y: 0.2, w: 0.3, h: 0.05)],
+        );
+
+    Future<(ProviderContainer, FakeAiRepo)> boot(WidgetTester tester) async {
+      PlatformHost.install(const _MouseHost());
+      final repo = FakeAiRepo();
+      final container = ProviderContainer(overrides: [
+        settingsRepositoryProvider
+            .overrideWithValue(FakeSettings({'select_ai_popup': 'true'})),
+        aiRepositoryProvider.overrideWithValue(repo),
+      ]);
+      addTearDown(container.dispose);
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: SelectionAiPopup(bookId: 1, bookTitle: '测试书'),
+          ),
+        ),
+      ));
+      await tester.pump();
+      container.read(selectAiPopupProvider);
+      return (container, repo);
+    }
+
+    testWidgets('renders translate/explain after the delay', (tester) async {
+      final (c, _) = await boot(tester);
+      c.read(selectionProvider.notifier).commitSelection(
+          sel(), const Rect.fromLTWH(100, 100, 200, 16),
+          belowAnchor: const Rect.fromLTWH(100, 120, 200, 16));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('翻译'), findsOneWidget);
+      expect(find.text('解释'), findsOneWidget);
+    });
+
+    testWidgets('translate fires the action and dismisses', (tester) async {
+      final (c, repo) = await boot(tester);
+      c.read(selectionProvider.notifier).commitSelection(
+          sel(), const Rect.fromLTWH(100, 100, 200, 16),
+          belowAnchor: const Rect.fromLTWH(100, 120, 200, 16));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('翻译'));
+      await tester.pumpAndSettle();
+      expect(c.read(selectionProvider).selection, isNull);
+      expect(find.text('翻译'), findsNothing);
+      final msgs = repo.savedMessages.values.first;
+      expect(msgs.first.actionType, AiActionType.translate);
+      expect(msgs.first.content, '测试文本');
+    });
+
+    testWidgets('close hides but keeps the selection', (tester) async {
+      final (c, _) = await boot(tester);
+      c.read(selectionProvider.notifier).commitSelection(
+          sel(), const Rect.fromLTWH(100, 100, 200, 16),
+          belowAnchor: const Rect.fromLTWH(100, 120, 200, 16));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.byTooltip('关闭'));
+      await tester.pump();
+      expect(find.text('翻译'), findsNothing);
+      expect(c.read(selectionProvider).selection, isNotNull);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('翻译'), findsNothing);
+    });
+
+    testWidgets('flips above when below does not fit', (tester) async {
+      final (c, _) = await boot(tester);
+      // 测试视口 800x600：锚点贴底，下方放不下 → 翻到上方。
+      c.read(selectionProvider.notifier).commitSelection(
+          sel(), const Rect.fromLTWH(300, 540, 200, 16),
+          belowAnchor: const Rect.fromLTWH(300, 560, 200, 16));
+      await tester.pump(const Duration(milliseconds: 300));
+      // .first: DFS 首个 Material 即卡片外层（按钮内部 Material 在更深处）。
+      final card = find
+          .descendant(
+              of: find.byType(SelectionAiPopup),
+              matching: find.byType(Material))
+          .first;
+      expect(tester.getTopLeft(card).dy, lessThan(560));
     });
   });
 }
