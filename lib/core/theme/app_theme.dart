@@ -75,6 +75,12 @@ class AppTheme {
       headlineMedium: title(baseText.headlineMedium),
       headlineSmall: title(baseText.headlineSmall),
       titleLarge: title(baseText.titleLarge),
+      titleMedium: t.serifTitles
+          ? title(baseText.titleMedium)
+          : baseText.titleMedium,
+      titleSmall: t.serifTitles
+          ? title(baseText.titleSmall)
+          : baseText.titleSmall,
       bodyLarge: numeric(baseText.bodyLarge),
       labelMedium: numeric(baseText.labelMedium),
       labelSmall: numeric(baseText.labelSmall),

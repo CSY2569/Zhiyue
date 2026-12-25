@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/theme/layout_metrics.dart';
 
 /// Shared shells for every modal surface (dialogs, bottom sheets, menus).
@@ -8,12 +9,15 @@ import 'package:rbwa/core/theme/layout_metrics.dart';
 /// The library page is built from two rounded floating panels; Material's
 /// stock `AlertDialog` / `showModalBottomSheet` / `PopupMenu` use different
 /// radii, elevations and paddings, so they read as a different product
-/// bolted on. Everything here reuses the panel tokens
-/// ([Golden.radiusPanel], [Golden.panelShadow], the Fibonacci spacing ladder)
-/// so a confirmation dialog looks like it belongs to the shelf.
+/// bolted on. Everything here reuses the skin's panel tokens
+/// ([SkinSpec.panelRadius], [SkinSpec.panelShadow], the Fibonacci spacing
+/// ladder), falling back to the legacy Golden tokens when the theme carries
+/// no [SkinSpec], so a confirmation dialog looks like it belongs to the
+/// shelf.
 ///
-/// Text treatment matches the library header: **serif** titles, plain
-/// body text, and a `labelSmall`-sized hint line.
+/// Text treatment follows the skin's title face (the editorial skin uses
+/// `ZhiYueSerif`, the others stay sans), with plain body text and a
+/// `labelSmall`-sized hint line.
 
 /// The surface colour of an overlay: the same panel fill used by the library.
 Color appOverlayColor(BuildContext context) =>
@@ -25,7 +29,7 @@ Color appOverlayBorder(BuildContext context) =>
 
 /// A modal dialog matching the floating-panel language.
 ///
-/// Layout: serif title, optional subtitle, body, then a right-aligned action
+/// Layout: title, optional subtitle, body, then a right-aligned action
 /// row. Width is capped at 420dp and inset by [Golden.s34] so it never
 /// touches the screen edge on a tablet.
 class AppDialog extends StatelessWidget {
@@ -52,6 +56,7 @@ class AppDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final spec = theme.extension<SkinSpec>();
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -65,9 +70,12 @@ class AppDialog extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: appOverlayColor(context),
-            borderRadius: BorderRadius.circular(Golden.radiusPanel),
+            borderRadius: BorderRadius.circular(
+              spec?.panelRadius ?? Golden.radiusPanel,
+            ),
             border: Border.all(color: appOverlayBorder(context)),
-            boxShadow: Golden.panelShadow(theme.brightness),
+            boxShadow:
+                spec?.panelShadow ?? Golden.panelShadow(theme.brightness),
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -90,9 +98,11 @@ class AppDialog extends StatelessWidget {
                       child: Text(
                         title,
                         style: theme.textTheme.titleMedium?.copyWith(
-                          fontFamily: 'serif',
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.3,
+                          fontWeight: spec?.serifTitles == true
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          letterSpacing:
+                              spec?.serifTitles == true ? null : 0.3,
                         ),
                       ),
                     ),
@@ -131,8 +141,8 @@ class AppDialog extends StatelessWidget {
   }
 }
 
-/// Text action for [AppDialog] (and sheet footers), pill-shaped to match the
-/// library's filter chips.
+/// Text action for [AppDialog] (and sheet footers); its shape comes from the
+/// active button theme.
 class AppDialogAction extends StatelessWidget {
   const AppDialogAction({
     super.key,
@@ -158,7 +168,6 @@ class AppDialogAction extends StatelessWidget {
       return FilledButton(
         onPressed: onPressed,
         style: FilledButton.styleFrom(
-          shape: const StadiumBorder(),
           padding: const EdgeInsets.symmetric(
             horizontal: Golden.s21,
             vertical: Golden.s13,
@@ -171,7 +180,6 @@ class AppDialogAction extends StatelessWidget {
       onPressed: onPressed,
       style: TextButton.styleFrom(
         foregroundColor: destructive ? scheme.error : scheme.onSurfaceVariant,
-        shape: const StadiumBorder(),
         padding: const EdgeInsets.symmetric(
           horizontal: Golden.s21,
           vertical: Golden.s13,
@@ -184,7 +192,7 @@ class AppDialogAction extends StatelessWidget {
 
 /// A bottom sheet matching the floating-panel language.
 ///
-/// Rounded top corners, a grab handle, a serif title row and an optional
+/// Rounded top corners, a grab handle, a title row and an optional
 /// trailing close button. Content is padded by [_pad] and scrolls when tall.
 class AppSheet extends StatelessWidget {
   const AppSheet({
@@ -206,14 +214,16 @@ class AppSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final spec = theme.extension<SkinSpec>();
 
     return DecoratedBox(
       decoration: BoxDecoration(
         color: appOverlayColor(context),
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(Golden.radiusPanel),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(spec?.panelRadius ?? Golden.radiusPanel),
         ),
         border: Border.all(color: appOverlayBorder(context)),
+        boxShadow: spec?.panelShadow,
       ),
       child: SafeArea(
         top: false,
@@ -248,8 +258,9 @@ class AppSheet extends StatelessWidget {
                           Text(
                             title!,
                             style: theme.textTheme.titleSmall?.copyWith(
-                              fontFamily: 'serif',
-                              fontWeight: FontWeight.w600,
+                              fontWeight: spec?.serifTitles == true
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
                             ),
                           ),
                           if (subtitle != null)
@@ -379,6 +390,7 @@ Future<T?> showAppSheet<T>(
   String? title,
   String? subtitle,
   required List<Widget> children,
+  bool showClose = false,
 }) {
   return showModalBottomSheet<T>(
     context: context,
@@ -389,6 +401,7 @@ Future<T?> showAppSheet<T>(
     builder: (ctx) => AppSheet(
       title: title,
       subtitle: subtitle,
+      showClose: showClose,
       children: children,
     ),
   );

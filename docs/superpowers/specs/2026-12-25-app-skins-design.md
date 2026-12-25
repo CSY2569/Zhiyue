@@ -68,7 +68,8 @@ outlineVariant），保证 Material 组件有完整字段。
   不新增运行时依赖；fonttools 仅作为生成工具（临时安装，不进入仓库依赖）。
 - **A**：标题与展示字（`textTheme.displaySmall/headlineSmall/titleLarge` 以及书库页标题、
   页面大标题、对话框标题）用 `fontFamily: 'ZhiYueSerif'`，`fontWeight: FontWeight.w700`，
-  字距 `+0.06em`（标题）/`+0.02em`（次级）；正文系统无衬线。
+  字距 `+0.06em`（标题）/`+0.02em`（次级）；`titleMedium`/`titleSmall`
+  （面板/对话框/设置节标题）也用宋体；正文系统无衬线。
 - **B**：全部系统无衬线；数字/进度等启用 `FontFeature.tabularFigures()`；分组标签小号
   （10–11px）+ 大字距（`.14em`）。
 - **C**：系统无衬线，标题较粗（w700），正文 13/14px。

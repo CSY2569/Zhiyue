@@ -87,7 +87,6 @@ class _TextInputDialogState extends State<_TextInputDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return AppDialog(
       title: widget.title,
       width: 460,
@@ -102,13 +101,7 @@ class _TextInputDialogState extends State<_TextInputDialog> {
           labelText: widget.label,
           hintText: widget.hint,
           isDense: true,
-          filled: true,
-          fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
-          // Pill-ish field matching the header search box (24dp radius).
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(Golden.s13),
-            borderSide: BorderSide.none,
-          ),
+          // Field chrome (underline / box / pill) comes from the active theme.
           contentPadding: const EdgeInsets.symmetric(
             horizontal: Golden.s13,
             vertical: Golden.s13,

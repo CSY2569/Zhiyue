@@ -113,6 +113,18 @@ void main() {
     expect(a.extension<ReadingPalette>()!.pageTint, ReadingPalette.paper.pageTint);
   });
 
+  test('editorial serif covers titleMedium/titleSmall but others stay sans',
+      () {
+    final a = AppTheme.forSkin(AppSkin.editorial, Brightness.light,
+        palette: ReadingPalette.paper);
+    expect(a.textTheme.titleMedium?.fontFamily, 'ZhiYueSerif');
+    expect(a.textTheme.titleSmall?.fontFamily, 'ZhiYueSerif');
+    final b = AppTheme.forSkin(AppSkin.graphite, Brightness.light,
+        palette: ReadingPalette.paper);
+    expect(b.textTheme.titleMedium?.fontFamily, isNot('ZhiYueSerif'));
+    expect(b.textTheme.titleSmall?.fontFamily, isNot('ZhiYueSerif'));
+  });
+
   test('skin controller defaults to editorial, hydrates and persists', () async {
     final settings = FakeSettings({'app_skin': 'warm'});
     final c = ProviderContainer(overrides: [
