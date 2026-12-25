@@ -15,6 +15,7 @@ class SelectionUiState {
     this.toolbarPos,
     this.noteTargetId,
     this.composerPos,
+    this.aiPopupAnchor,
   });
 
   /// Active character-range selection (null = none).
@@ -33,6 +34,10 @@ class SelectionUiState {
   /// Global position of the note composer (FEATURES 4.4.1); null = closed.
   final Offset? composerPos;
 
+  /// Global rect of the selection's LAST line; the select-to-AI popup
+  /// anchors below it (T10). Null while dragging / when no selection.
+  final Rect? aiPopupAnchor;
+
   SelectionUiState copyWith({
     Selection? selection,
     Rect? toolbarAnchor,
@@ -43,6 +48,8 @@ class SelectionUiState {
     bool clearNote = false,
     Offset? composerPos,
     bool clearComposer = false,
+    Rect? aiPopupAnchor,
+    bool clearAiPopupAnchor = false,
   }) {
     return SelectionUiState(
       selection: selection ?? this.selection,
@@ -50,6 +57,8 @@ class SelectionUiState {
       toolbarPos: clearToolbarPos ? null : (toolbarPos ?? this.toolbarPos),
       noteTargetId: clearNote ? null : (noteTargetId ?? this.noteTargetId),
       composerPos: clearComposer ? null : (composerPos ?? this.composerPos),
+      aiPopupAnchor:
+          clearAiPopupAnchor ? null : (aiPopupAnchor ?? this.aiPopupAnchor),
     );
   }
 }
@@ -67,12 +76,19 @@ class SelectionNotifier extends Notifier<SelectionUiState> {
       selection: sel,
       clearAnchor: true,
       clearToolbarPos: true,
+      clearAiPopupAnchor: true,
     );
   }
 
-  /// Drag finished: anchor the toolbar above the selection (FEATURES 4.2.1).
-  void commitSelection(Selection sel, Rect anchor) {
-    state = state.copyWith(selection: sel, toolbarAnchor: anchor);
+  /// Drag finished: anchor the toolbar above the selection (FEATURES 4.2.1)
+  /// and the select-to-AI popup below its last line (T10).
+  void commitSelection(Selection sel, Rect anchor, {Rect? belowAnchor}) {
+    state = state.copyWith(
+      selection: sel,
+      toolbarAnchor: anchor,
+      aiPopupAnchor: belowAnchor,
+      clearAiPopupAnchor: belowAnchor == null,
+    );
   }
 
   /// Drop everything (Esc / tapping whitespace / scrolling, FEATURES 4.1.3 /

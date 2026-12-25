@@ -341,6 +341,7 @@ class _SelectionLayerState extends ConsumerState<SelectionLayer> {
     final origin = render.localToGlobal(Offset.zero);
     final size = render.size;
     final first = sel.lineRects.first;
+    final last = sel.lineRects.last;
     ref.read(selectionProvider.notifier).commitSelection(
           sel,
           Rect.fromLTWH(
@@ -348,6 +349,12 @@ class _SelectionLayerState extends ConsumerState<SelectionLayer> {
             origin.dy + first.y * size.height,
             first.w * size.width,
             first.h * size.height,
+          ),
+          belowAnchor: Rect.fromLTWH(
+            origin.dx + last.x * size.width,
+            origin.dy + last.y * size.height,
+            last.w * size.width,
+            last.h * size.height,
           ),
         );
   }
@@ -510,6 +517,7 @@ class _SelectionLayerState extends ConsumerState<SelectionLayer> {
     final size = render.size;
     if (sel.lineRects.isEmpty) return;
     final first = sel.lineRects.first;
+    final last = sel.lineRects.last;
     ref.read(selectionProvider.notifier).commitSelection(
           sel,
           Rect.fromLTWH(
@@ -517,6 +525,12 @@ class _SelectionLayerState extends ConsumerState<SelectionLayer> {
             origin.dy + first.y * size.height,
             first.w * size.width,
             first.h * size.height,
+          ),
+          belowAnchor: Rect.fromLTWH(
+            origin.dx + last.x * size.width,
+            origin.dy + last.y * size.height,
+            last.w * size.width,
+            last.h * size.height,
           ),
         );
   }
