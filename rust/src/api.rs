@@ -106,17 +106,41 @@ fn try_init_at(path: &std::path::Path) -> AppResult<std::path::PathBuf> {
 
     // Schema v11: books imported by older builds have no content hash, so the
     // duplicate-import check would miss them until their next import attempt.
-    let filled = backfill_content_hashes();
-    if filled > 0 {
-        tracing::info!(filled, "content hashes ready for import de-duplication");
-    }
-    // Collapse duplicates that older path-only de-dup allowed in, then make
-    // the constraint structural so it cannot recur.
-    let removed = dedupe_books_by_content_hash();
-    if removed > 0 {
-        tracing::info!(removed, "collapsed duplicate books");
-    }
-    {
+    // The backfill reads every hash-less file in full -- on the first launch
+    // after an upgrade that is the whole library, so run it (plus the dedupe
+    // and the structural unique index) on a background thread. Libraries with
+    // no hash-less rows (the normal case, and every test fixture) keep the
+    // synchronous path: the index must exist before callers insert.
+    let needs_backfill = {
+        let conn = db::db();
+        conn.query_row(
+            "SELECT COUNT(*) FROM books WHERE content_hash IS NULL",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .unwrap_or(0)
+            > 0
+    };
+    if needs_backfill {
+        std::thread::spawn(|| {
+            let filled = backfill_content_hashes();
+            if filled > 0 {
+                tracing::info!(filled, "content hashes ready for import de-duplication");
+            }
+            let removed = dedupe_books_by_content_hash();
+            if removed > 0 {
+                tracing::info!(removed, "collapsed duplicate books");
+            }
+            let conn = db::db();
+            let _ = crate::db::schema::ensure_book_hash_unique_index(&conn);
+        });
+    } else {
+        // Collapse duplicates that older path-only de-dup allowed in, then
+        // make the constraint structural so it cannot recur.
+        let removed = dedupe_books_by_content_hash();
+        if removed > 0 {
+            tracing::info!(removed, "collapsed duplicate books");
+        }
         let conn = db::db();
         let _ = crate::db::schema::ensure_book_hash_unique_index(&conn);
     }
@@ -476,13 +500,16 @@ pub fn backfill_content_hashes() -> i32 {
 /// Async: pdfium open + cover rendering are heavyweight; running them off the
 /// UI thread (FRB executes `async fn` on a worker) keeps the UI responsive.
 pub async fn import_book(path: String) -> ImportResult {
-    match import_book_inner(&path).await {
-        Ok(r) => r,
-        Err(e) => ImportResult::err(e.to_string()),
+    // Hash + copy + pdfium open are heavy sync IO/CPU: keep them off the
+    // async worker so a large import does not stall SSE / progress events.
+    match tokio::task::spawn_blocking(move || import_book_inner(&path)).await {
+        Ok(Ok(r)) => r,
+        Ok(Err(e)) => ImportResult::err(e.to_string()),
+        Err(e) => ImportResult::err(format!("导入任务失败: {e}")),
     }
 }
 
-async fn import_book_inner(original_path: &str) -> AppResult<ImportResult> {
+fn import_book_inner(original_path: &str) -> AppResult<ImportResult> {
     let src = Path::new(original_path);
 
     // 1. Validate the path exists and is a file.
@@ -584,7 +611,7 @@ async fn import_book_inner(original_path: &str) -> AppResult<ImportResult> {
                 tracing::warn!(error = %e, "pdf open failed during import; page count stays 0");
             }
         }
-        pdf::close();
+        pdf::close(&stored_path_str);
     }
 
     // Re-fetch the book so the returned record reflects any metadata updates
@@ -818,11 +845,16 @@ fn open_book_blocking(stored_path: &str) -> OpenBookResult {
     result
 }
 
-/// Close the currently-open document, freeing its memory.
-pub async fn close_book() {
-    pdf::close();
-    pdf::close_image();
-    OPENED_IMAGE.store(false, Ordering::Relaxed);
+/// Close the document at [stored_path], freeing its memory. Path-guarded and
+/// sync: a reader-exit close dispatched before the next book's open must not
+/// tear down the NEW document if it lands late (reader A -> reader B), and a
+/// sync dispatch cannot queue behind seconds-long async OCR work.
+pub fn close_book(stored_path: String) {
+    let closed_pdf = pdf::close(&stored_path);
+    let closed_image = pdf::close_image(&stored_path);
+    if closed_pdf || closed_image {
+        OPENED_IMAGE.store(false, Ordering::Relaxed);
+    }
 }
 
 /// Render a page (0-indexed) to an RGBA bitmap (FEATURES 3.6.2 / 7.3).
@@ -1164,7 +1196,10 @@ pub async fn extract_translated_text(book_id: i64, page: i64) -> CharBoxResult {
             }
         };
         let path = path.clone();
-        match tokio::task::spawn_blocking(move || crate::pdf::extract_text_file(&path, page)).await
+        match tokio::task::spawn_blocking(move || {
+            crate::pdf::extract_translated_text_cached(&path, page)
+        })
+        .await
         {
             Ok(Ok(boxes)) => CharBoxResult { boxes, error: None },
             Ok(Err(e)) => CharBoxResult {
@@ -2033,6 +2068,18 @@ pub async fn page_has_text(book_id: i64, page: i64) -> bool {
     }
 }
 
+/// Release the resident OCR engines (both modes), freeing the ONNX sessions
+/// and model weights (hundreds of MB for the server set). The UI calls this
+/// when leaving the reader or under system memory pressure; the next scan
+/// reloads lazily. A running whole-book translation keeps its engine --
+/// dropping it mid-job would only force an immediate reload.
+pub fn release_ocr_engine() -> bool {
+    if crate::translate::job::is_running() {
+        return false;
+    }
+    crate::ocr::release_engines()
+}
+
 /// The cached scan result for a page, if any (FEATURES 7.1.4). The Flutter
 /// side queries this to build the invisible text layer without re-scanning.
 pub fn get_page_ocr(book_id: i64, page: i64, mode: OcrMode) -> Option<OcrResult> {
@@ -2099,7 +2146,21 @@ pub fn update_page_ocr_lines(
 /// Async: rendering + inference must not block the UI.
 pub async fn scan_page(book_id: i64, page: i64, mode: OcrMode) -> ScanPageResult {
     let mode_str = mode.as_str().to_string();
+    // Render + OCR is seconds of pure CPU: run it on the blocking pool so it
+    // never occupies an async worker (SSE streams / progress events would
+    // starve -- the same pattern render_page already uses).
+    match tokio::task::spawn_blocking(move || scan_page_blocking(book_id, page, mode_str)).await {
+        Ok(result) => result,
+        Err(e) => ScanPageResult {
+            lines: Vec::new(),
+            mode: mode.as_str().to_string(),
+            error: Some(format!("OCR 任务失败: {e}")),
+        },
+    }
+}
 
+/// The synchronous body of [scan_page].
+fn scan_page_blocking(book_id: i64, page: i64, mode_str: String) -> ScanPageResult {
     // Cache hit: repeat scans / page flips return instantly (7.1.4).
     {
         let conn = db::db();
@@ -2482,7 +2543,7 @@ pub async fn render_translated_page(
         };
         let path = t.mono_path.clone();
         let result = tokio::task::spawn_blocking(move || {
-            crate::pdf::render_page_file_to_width(&path, page - 1, target_width_px)
+            crate::pdf::render_translated_page_cached(&path, page - 1, target_width_px)
         })
         .await;
         match result {
@@ -2555,14 +2616,26 @@ pub async fn get_page_text_blocks(
 ) -> crate::models::translate::PageTextBlocks {
     #[cfg(feature = "ai")]
     {
-        match crate::translate::text_translate::extract_blocks(book_id, page) {
-            Ok(blocks) => blocks,
-            Err(e) => crate::models::translate::PageTextBlocks {
+        // Extraction is pdfium / OCR CPU work: keep it off the async worker.
+        match tokio::task::spawn_blocking(move || {
+            crate::translate::text_translate::extract_blocks(book_id, page)
+        })
+        .await
+        {
+            Ok(Ok(blocks)) => blocks,
+            Ok(Err(e)) => crate::models::translate::PageTextBlocks {
                 page,
                 width: 0.0,
                 height: 0.0,
                 blocks: Vec::new(),
                 error: Some(e.to_string()),
+            },
+            Err(e) => crate::models::translate::PageTextBlocks {
+                page,
+                width: 0.0,
+                height: 0.0,
+                blocks: Vec::new(),
+                error: Some(format!("文本块提取任务失败: {e}")),
             },
         }
     }
@@ -2799,7 +2872,7 @@ mod tests {
             .unwrap()
         };
 
-        let a = import_book_inner(first.to_str().unwrap()).await.unwrap();
+        let a = import_book_inner(first.to_str().unwrap()).unwrap();
         assert!(a.error.is_none(), "{:?}", a.error);
         let a_id = a.book.as_ref().unwrap().id;
         assert_eq!(rows_with_hash(&hash), 1, "first import should insert once");
@@ -2807,14 +2880,14 @@ mod tests {
         // Byte-identical copy at a DIFFERENT path (what a share sheet gives us).
         let second = tmp.join("incoming_copy.pdf");
         std::fs::copy(&first, &second).unwrap();
-        let b = import_book_inner(second.to_str().unwrap()).await.unwrap();
+        let b = import_book_inner(second.to_str().unwrap()).unwrap();
         assert!(b.error.is_none(), "{:?}", b.error);
         assert!(b.already_existed, "same content must be de-duplicated");
         assert_eq!(b.book.as_ref().unwrap().id, a_id);
         assert_eq!(rows_with_hash(&hash), 1, "duplicate import created a row");
 
         // Re-importing the ORIGINAL path is still de-duplicated too.
-        let c = import_book_inner(first.to_str().unwrap()).await.unwrap();
+        let c = import_book_inner(first.to_str().unwrap()).unwrap();
         assert!(c.already_existed);
 
         // A genuinely different document is still imported.
@@ -2822,11 +2895,11 @@ mod tests {
         write_test_pdf(&other, "a genuinely different document");
         let other_hash = hash_file(&other).unwrap();
         assert_ne!(other_hash, hash);
-        let d = import_book_inner(other.to_str().unwrap()).await.unwrap();
+        let d = import_book_inner(other.to_str().unwrap()).unwrap();
         assert!(!d.already_existed, "a different document must import");
         assert_eq!(rows_with_hash(&other_hash), 1);
 
-        pdf::close();
+        pdf::close(&d.book.as_ref().unwrap().stored_path);
         let _ = std::fs::remove_dir_all(&tmp);
     }
 

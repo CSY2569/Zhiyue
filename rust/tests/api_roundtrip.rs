@@ -81,7 +81,7 @@ async fn import_open_render_and_extract_round_trip() {
     assert!(imported.error.is_none(), "import failed: {:?}", imported.error);
     let stored = imported.book.expect("import returns the book").stored_path;
 
-    let opened = open_book(stored).await;
+    let opened = open_book(stored.clone()).await;
     assert!(opened.error.is_none(), "open failed: {:?}", opened.error);
     assert_eq!(opened.page_count, 1, "fixture has exactly one page");
 
@@ -125,7 +125,7 @@ async fn import_open_render_and_extract_round_trip() {
     assert!(outline.error.is_none(), "outline failed: {:?}", outline.error);
     assert!(outline.entries.is_empty());
 
-    close_book().await;
+    close_book(stored);
 
     // Formatting the temp dir away keeps /tmp clean across runs.
     let _ = std::fs::remove_dir_all(&tmp);
@@ -153,7 +153,7 @@ async fn pdfium_commands_do_not_starve_the_async_worker() {
     std::fs::write(&pdf, minimal_pdf("rbwa heartbeat fixture")).expect("write fixture");
     let imported = import_book(pdf.to_string_lossy().into_owned()).await;
     let stored = imported.book.expect("import returns the book").stored_path;
-    let opened = open_book(stored).await;
+    let opened = open_book(stored.clone()).await;
     assert!(opened.error.is_none(), "open failed: {:?}", opened.error);
 
     let ticks = Arc::new(AtomicU32::new(0));
@@ -191,7 +191,7 @@ async fn pdfium_commands_do_not_starve_the_async_worker() {
     let render_ticks = ticks.load(Ordering::Relaxed) - start;
 
     heartbeat.abort();
-    close_book().await;
+    close_book(stored);
     let _ = std::fs::remove_dir_all(&tmp);
 
     assert!(

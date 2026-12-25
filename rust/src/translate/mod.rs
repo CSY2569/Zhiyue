@@ -214,6 +214,9 @@ pub fn clear_translation_artifacts(book_id: i64) -> AppResult<()> {
     if dir.exists() {
         std::fs::remove_dir_all(dir)?;
     }
+    // The cached translated-pane handle may point into the deleted tree (C7).
+    #[cfg(feature = "pdf")]
+    crate::pdf::close_translated_cache();
     Ok(())
 }
 

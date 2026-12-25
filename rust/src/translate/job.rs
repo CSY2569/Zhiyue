@@ -246,7 +246,7 @@ fn run_job_inner(
         &mut |_done, _total, detail| emit("解析版式", detail),
     )?;
     let payload_path = root.join("ocr/local_raw/payload.json");
-    std::fs::write(&payload_path, flat.to_json())?;
+    flat.write_json(&payload_path)?;
 
     // --- step 1: normalize-ocr -> document.v1.json --------------------------
     let doc_v1 = root.join("ocr/normalized/document.v1.json");
@@ -346,6 +346,10 @@ fn run_job_inner(
     }
     std::fs::create_dir_all(&out_dir)?;
     let dest = out_dir.join("translated.pdf");
+    // The mono PDF at this path is about to be replaced: drop any cached
+    // pdfium handle parsed from the OLD file (C7 invalidation).
+    #[cfg(feature = "pdf")]
+    crate::pdf::close_translated_cache();
     std::fs::copy(&produced, &dest)
         .map_err(|e| AppError::Internal(format!("安装译文 PDF 失败: {e}")))?;
     let translation = BookTranslation {

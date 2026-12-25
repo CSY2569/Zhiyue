@@ -14,6 +14,8 @@ use crate::pdf::types::{CharBox, PageBitmap};
 static IMAGE_DOC: Mutex<Option<ImageDoc>> = Mutex::new(None);
 
 struct ImageDoc {
+    /// Stored path of the open image: the close guard (see pdfium::close).
+    path: String,
     /// Decoded original-resolution image.
     image: image::DynamicImage,
 }
@@ -22,13 +24,23 @@ struct ImageDoc {
 pub fn open_image(path: &str) -> AppResult<i64> {
     let img =
         image::open(path).map_err(|e| AppError::Internal(format!("decode image {path}: {e}")))?;
-    *IMAGE_DOC.lock().unwrap() = Some(ImageDoc { image: img });
+    *IMAGE_DOC.lock().unwrap() = Some(ImageDoc {
+        path: path.to_string(),
+        image: img,
+    });
     Ok(1)
 }
 
-/// Close the currently open image book, freeing its memory.
-pub fn close_image() {
-    *IMAGE_DOC.lock().unwrap() = None;
+/// Close the open image book, freeing its memory -- path-guarded like
+/// [super::pdfium::close] so a late reader-exit close never drops a newer
+/// book. Returns whether the active image was actually closed.
+pub fn close_image(expected_path: &str) -> bool {
+    let mut guard = IMAGE_DOC.lock().unwrap();
+    if guard.as_ref().map(|d| d.path.as_str()) != Some(expected_path) {
+        return false;
+    }
+    *guard = None;
+    true
 }
 
 /// Lock the open document and run [f] with it; errors clearly when no image
@@ -132,7 +144,7 @@ mod tests {
         assert_eq!((thumb.width, thumb.height), (1, 1));
 
         // Rendering before open errors clearly.
-        close_image();
+        assert!(close_image(&path_str));
         assert!(render_image(0, 1.0, 1.0).is_err());
 
         std::fs::remove_file(&path).ok();

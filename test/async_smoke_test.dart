@@ -39,7 +39,7 @@ void main() {
     expect(r.height, greaterThan(0));
     expect(r.rgba.length, r.width * r.height * 4);
 
-    await rust.closeBook();
+    await rust.closeBook(storedPath: '/tmp/test.pdf');
     // ignore: avoid_print
     print('PIPELINE_OK: ${r.width}x${r.height}');
   }, timeout: const Timeout(Duration(seconds: 30)));
@@ -200,7 +200,7 @@ void main() {
     expect(r.width, 8, reason: 'must render the image, not the PDF');
     expect(r.height, 8);
 
-    await rust.closeBook();
+    await rust.closeBook(storedPath: imported.book!.storedPath);
     expect(await rust.deleteBook(id: imported.book!.id), 1);
     // ignore: avoid_print
     print('IMAGE_BOOK_OK: ${r.width}x${r.height}');

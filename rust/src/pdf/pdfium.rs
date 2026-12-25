@@ -33,6 +33,13 @@ static DOC: Mutex<Option<PdfDocument<'static>>> = Mutex::new(None);
 /// The stored path of the currently-open document, for re-open detection.
 static DOC_PATH: Mutex<Option<String>> = Mutex::new(None);
 
+/// The translated pane's mono PDF, cached across page renders (C7): scrolling
+/// the 对照 view used to re-open and re-parse the whole mono PDF per page.
+/// One entry keyed by path (the pane shows one book at a time); a different
+/// path replaces it. Independent of the reader's [DOC]. Invalidated whenever
+/// the artifact is installed or cleared (the file at the same path changes).
+static TRANS_DOC: Mutex<Option<(String, PdfDocument<'static>)>> = Mutex::new(None);
+
 // The `PdfDocument` borrows from the `Pdfium` in `PDFIUM`, which lives for the
 // process lifetime (OnceLock). The `thread_safe` feature makes the handles
 // `Send + Sync`. We transmute the borrow to `'static` so it can be stored in
@@ -300,6 +307,15 @@ pub fn render_page_file_to_width(
     let _guard = PDFIUM_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let pdfium = pdfium()?;
     let doc = pdfium.load_pdf_from_file(path, None)?;
+    render_doc_page_to_width(&doc, page, target_width_px)
+}
+
+/// The width-targeted render core, shared by the per-call and cached paths.
+fn render_doc_page_to_width(
+    doc: &PdfDocument<'_>,
+    page: i64,
+    target_width_px: i64,
+) -> AppResult<PageBitmap> {
     let pg = doc.pages().get(page as PdfPageIndex)?;
     let page_w = pg.width().value.max(1.0);
     let scale = (target_width_px.max(64) as f32 / page_w).clamp(0.5, 4.0);
@@ -321,6 +337,59 @@ pub fn extract_text_file(path: &str, page: i64) -> AppResult<Vec<CharBox>> {
         let page_h = pg.height().value.max(1.0);
         char_boxes(&pg, page_w, page_h)
     })
+}
+
+/// Runs [f] against the cached translated-pane document, opening (and
+/// caching) it only when the path changed. Caller-visible behavior matches
+/// [with_document_file]; the handle is reused across pages instead of
+/// re-parsing the mono PDF per render / selection.
+fn with_translated_doc<F, R>(path: &str, f: F) -> AppResult<R>
+where
+    F: FnOnce(&PdfDocument<'_>) -> AppResult<R>,
+{
+    let _guard = PDFIUM_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let pdfium = pdfium()?;
+    let mut cached = TRANS_DOC.lock().unwrap_or_else(|e| e.into_inner());
+    let matches = cached.as_ref().map(|(p, _)| p == path).unwrap_or(false);
+    if !matches {
+        let doc = pdfium.load_pdf_from_file(path, None)?;
+        // SAFETY: same as [open] -- the borrow from `PDFIUM` is process-lifetime.
+        let doc_static: PdfDocument<'static> = unsafe { std::mem::transmute(doc) };
+        *cached = Some((path.to_string(), doc_static));
+    }
+    let (_, doc) = cached.as_ref().expect("just populated");
+    f(doc)
+}
+
+/// Width-targeted render of the translated pane's mono PDF through the cached
+/// handle (C7): scrolling reuses one parsed document instead of one open per
+/// page.
+pub fn render_translated_page_cached(
+    path: &str,
+    page: i64,
+    target_width_px: i64,
+) -> AppResult<PageBitmap> {
+    with_translated_doc(path, |doc| render_doc_page_to_width(doc, page, target_width_px))
+}
+
+/// Per-char boxes of the translated pane's mono PDF through the cached handle
+/// (selection on the translated pane).
+pub fn extract_translated_text_cached(path: &str, page: i64) -> AppResult<Vec<CharBox>> {
+    with_translated_doc(path, |doc| {
+        let pg = doc.pages().get(page as PdfPageIndex)?;
+        let page_w = pg.width().value.max(1.0);
+        let page_h = pg.height().value.max(1.0);
+        char_boxes(&pg, page_w, page_h)
+    })
+}
+
+/// Drop the cached translated-pane document. Called whenever the artifact at
+/// the cached path is replaced or deleted -- pdfium keeps parsed structure
+/// from the OLD file, so a same-path overwrite must not reuse the handle.
+pub fn close_translated_cache() {
+    let _guard = PDFIUM_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    // Dropping the PdfDocument calls pdfium -- under the lock, like [close].
+    *TRANS_DOC.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
 /// Whether a page has extractable text (FEATURES 7.1.2: empty -> scanned).
@@ -395,11 +464,20 @@ fn bookmark_to_entry(bm: &PdfBookmark<'_>, key: String) -> OutlineEntry {
     }
 }
 
-/// Closes the active document, releasing its memory.
-pub fn close() {
+/// Closes the active document, releasing its memory -- but only when it is
+/// still the document the caller left. A reader-exit close can land AFTER the
+/// next book's open (reader A -> reader B navigation), and must not tear down
+/// the new document, so the stored path is the guard. Returns whether the
+/// active document was actually closed.
+pub fn close(expected_path: &str) -> bool {
     let _guard = PDFIUM_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut path = DOC_PATH.lock().unwrap_or_else(|e| e.into_inner());
+    if path.as_deref() != Some(expected_path) {
+        return false;
+    }
     *DOC.lock().unwrap_or_else(|e| e.into_inner()) = None;
-    *DOC_PATH.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    *path = None;
+    true
 }
 
 /// Render page [page] of the PDF at [path] to a thumbnail through an
@@ -439,12 +517,20 @@ pub fn render_page_file(path: &str, page: i64, scale: f32) -> AppResult<PageBitm
 /// unicode strings concatenated -- exactly what the char-box layer builds,
 /// so hit highlighting offsets align with CharBox indices.
 pub fn extract_document_text(path: &str) -> AppResult<Vec<String>> {
-    let _guard = PDFIUM_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let pdfium = pdfium()?;
-    let doc = pdfium.load_pdf_from_file(path, None)?;
-    let count = doc.pages().len();
+    // Open + page count under one lock, then ONE LOCK PER PAGE. Holding the
+    // global lock across the whole book froze the reader's renders for the
+    // seconds a large document takes to extract (search index build); now
+    // render requests interleave between pages.
+    let (doc, count) = {
+        let _guard = PDFIUM_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let pdfium = pdfium()?;
+        let doc = pdfium.load_pdf_from_file(path, None)?;
+        let count = doc.pages().len();
+        (doc, count)
+    };
     let mut out = Vec::with_capacity(count as usize);
     for i in 0..count {
+        let _guard = PDFIUM_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let page = doc.pages().get(i as PdfPageIndex)?;
         let text = page.text()?;
         let s: String = text
@@ -470,6 +556,21 @@ where
     let pdfium = pdfium()?;
     let doc = pdfium.load_pdf_from_file(path, None)?;
     f(&doc)
+}
+
+/// Opens an INDEPENDENT document ONCE for a multi-page batch job (the
+/// translation extractor): the handle is reused across pages instead of
+/// re-parsing the whole file per page (a 500-page book paid 1000+ full
+/// opens). Each subsequent pdfium call still takes PDFIUM_LOCK individually
+/// (e.g. via [with_pdfium_lock]), so the reader's renders interleave between
+/// pages -- holding the handle is NOT holding the lock.
+pub fn open_independent(path: &str) -> AppResult<PdfDocument<'static>> {
+    let _guard = PDFIUM_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let pdfium = pdfium()?;
+    let doc = pdfium.load_pdf_from_file(path, None)?;
+    // SAFETY: same as [open] -- the borrow from `PDFIUM` is process-lifetime
+    // (OnceLock, never replaced/dropped), so the handle may outlive this call.
+    Ok(unsafe { std::mem::transmute(doc) })
 }
 
 /// Serializes an arbitrary pdfium operation under the process-wide lock. The

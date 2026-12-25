@@ -13,7 +13,7 @@ import 'ocr.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'pdf/types.dart';
 
-// These functions are ignored because they are not marked as `pub`: `ai_client`, `builtin_search_stream`, `compose_system`, `current_bitmap`, `current_boxes`, `current_page_has_text`, `current_thumbnail`, `drain_stream`, `ensure_api_key`, `ensure_vision_api_key`, `err`, `hash_file`, `history_with_system`, `import_book_inner`, `index_ocr_result`, `index_state`, `init_result`, `ok`, `open_book_blocking`, `open_error`, `page_render_result`, `rebuild_cover_file`, `render_task_error`, `resolve_ai_image_path`, `save_ai_image`, `save_cover_thumbnail`, `save_rgba_as_png`, `search_system_prompt`, `system_message`, `system_prompt_for`, `try_init_at`, `try_init`, `wrap_input`, `wrap_untrusted_input`
+// These functions are ignored because they are not marked as `pub`: `ai_client`, `builtin_search_stream`, `compose_system`, `current_bitmap`, `current_boxes`, `current_page_has_text`, `current_thumbnail`, `drain_stream`, `ensure_api_key`, `ensure_vision_api_key`, `err`, `hash_file`, `history_with_system`, `import_book_inner`, `index_ocr_result`, `index_state`, `init_result`, `ok`, `open_book_blocking`, `open_error`, `page_render_result`, `rebuild_cover_file`, `render_task_error`, `resolve_ai_image_path`, `save_ai_image`, `save_cover_thumbnail`, `save_rgba_as_png`, `scan_page_blocking`, `search_system_prompt`, `system_message`, `system_prompt_for`, `try_init_at`, `try_init`, `wrap_input`, `wrap_untrusted_input`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `ActionPrompt`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
 
@@ -190,8 +190,12 @@ Future<int> deleteCategory({required PlatformInt64 id}) =>
 Future<OpenBookResult> openBook({required String storedPath}) =>
     RustLib.instance.api.crateApiOpenBook(storedPath: storedPath);
 
-/// Close the currently-open document, freeing its memory.
-Future<void> closeBook() => RustLib.instance.api.crateApiCloseBook();
+/// Close the document at [stored_path], freeing its memory. Path-guarded and
+/// sync: a reader-exit close dispatched before the next book's open must not
+/// tear down the NEW document if it lands late (reader A -> reader B), and a
+/// sync dispatch cannot queue behind seconds-long async OCR work.
+Future<void> closeBook({required String storedPath}) =>
+    RustLib.instance.api.crateApiCloseBook(storedPath: storedPath);
 
 /// Render a page (0-indexed) to an RGBA bitmap (FEATURES 3.6.2 / 7.3).
 /// `zoom` is the user zoom factor (1.0 = 100%); `dpi_scale` is the device
@@ -531,6 +535,14 @@ Future<bool> pageHasText({
   required PlatformInt64 bookId,
   required PlatformInt64 page,
 }) => RustLib.instance.api.crateApiPageHasText(bookId: bookId, page: page);
+
+/// Release the resident OCR engines (both modes), freeing the ONNX sessions
+/// and model weights (hundreds of MB for the server set). The UI calls this
+/// when leaving the reader or under system memory pressure; the next scan
+/// reloads lazily. A running whole-book translation keeps its engine --
+/// dropping it mid-job would only force an immediate reload.
+Future<bool> releaseOcrEngine() =>
+    RustLib.instance.api.crateApiReleaseOcrEngine();
 
 /// The cached scan result for a page, if any (FEATURES 7.1.4). The Flutter
 /// side queries this to build the invisible text layer without re-scanning.

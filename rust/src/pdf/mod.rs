@@ -28,9 +28,11 @@ pub use image_book::{
 };
 #[cfg(feature = "pdf")]
 pub use pdfium::{
-    close, extract_document_text, extract_text, extract_text_file, open, outline, page_has_text,
-    render_page, render_page_file, render_page_file_to_width, render_thumbnail_file,
-    set_native_library_dir, shared_handle, thumbnail, with_document_file, with_pdfium_lock,
+    close, close_translated_cache, extract_document_text, extract_text, extract_text_file,
+    extract_translated_text_cached, open, outline, page_has_text, open_independent, render_page,
+    render_page_file, render_page_file_to_width, render_translated_page_cached,
+    render_thumbnail_file, set_native_library_dir, shared_handle, thumbnail, with_document_file,
+    with_pdfium_lock,
 };
 
 #[cfg(not(feature = "pdf"))]
