@@ -29,8 +29,16 @@ class SelectAiPopup extends Notifier<SelectAiPopupState> {
     ref.onDispose(() => _timer?.cancel());
     ref.listen(selectionProvider, (prev, next) => _sync(next));
     ref.listen(selectAiPopupEnabledProvider, (prev, next) {
-      if (!next) _hide();
+      if (!next) {
+        _hide();
+      } else {
+        _sync(ref.read(selectionProvider));
+      }
     });
+    // Process the state we were born into: the overlay mounts this provider
+    // lazily (first selection commit), and ref.listen does not replay the
+    // current value -- without this the first selection would be missed.
+    _sync(ref.read(selectionProvider));
     return const SelectAiPopupState();
   }
 
@@ -47,13 +55,15 @@ class SelectAiPopup extends Notifier<SelectAiPopupState> {
       _timer = null;
       _lastSel = null;
       if (s.selection == null) _dismissedFor = null;
-      if (state.visible) state = const SelectAiPopupState();
+      // stateOrNull: _sync also runs inside build() (initial replay), where
+      // the plain state getter throws before the notifier is initialized.
+      if (stateOrNull?.visible ?? false) state = const SelectAiPopupState();
       return;
     }
     if (identical(_dismissedFor, s.selection)) return;
     if (identical(_lastSel, s.selection)) {
       // Same selection re-committed (layout change): refresh the anchor only.
-      if (state.visible) {
+      if (stateOrNull?.visible ?? false) {
         state = SelectAiPopupState(visible: true, anchor: s.aiPopupAnchor);
       }
       return;

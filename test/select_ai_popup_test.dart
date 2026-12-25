@@ -217,5 +217,44 @@ void main() {
       await c.read(selectAiPopupEnabledProvider.notifier).set(false);
       expect(c.read(selectAiPopupProvider).visible, false);
     });
+
+    testWidgets('late initialization replays the committed selection',
+        (tester) async {
+      // The overlay mounts the popup notifier lazily (first selection
+      // commit), so use a fresh container and do NOT read selectAiPopupProvider
+      // until after the commit -- boot() would initialize it too early.
+      PlatformHost.install(const _MouseHost());
+      final container = ProviderContainer(overrides: [
+        settingsRepositoryProvider.overrideWithValue(
+            FakeSettings({'select_ai_popup': 'true'})),
+      ]);
+      addTearDown(container.dispose);
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: SizedBox()),
+      ));
+      // Hydrate the setting only; the popup notifier stays uninitialized.
+      container.read(selectAiPopupEnabledProvider);
+      await tester.pump(); // hydrate the setting
+      container
+          .read(selectionProvider.notifier)
+          .commitSelection(sel(), above, belowAnchor: below);
+      container.read(selectAiPopupProvider); // late init, after the commit
+      await tester.pump(const Duration(milliseconds: 300));
+      final s = container.read(selectAiPopupProvider);
+      expect(s.visible, true);
+      expect(s.anchor, below);
+    });
+
+    testWidgets('enabling with a committed selection starts the timer',
+        (tester) async {
+      final c = await boot(tester, enabled: false);
+      c.read(selectionProvider.notifier).commitSelection(sel(), above, belowAnchor: below);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(c.read(selectAiPopupProvider).visible, false);
+      await c.read(selectAiPopupEnabledProvider.notifier).set(true);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(c.read(selectAiPopupProvider).visible, true);
+    });
   });
 }
