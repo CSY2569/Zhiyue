@@ -10,6 +10,12 @@ import 'package:rbwa/data/repositories/settings_repository.dart';
 
 import 'helpers/fake_settings.dart';
 
+class _ThrowingSettings extends FakeSettings {
+  @override
+  Future<String?> getSetting(String key) async =>
+      throw StateError('Rust core not initialised');
+}
+
 void main() {
   test('each skin has distinct light/dark tokens matching the spec', () {
     expect(SkinColors.of(AppSkin.editorial, Brightness.light).background,
@@ -121,5 +127,21 @@ void main() {
     final hasSkin = FakeSettings({'reading_theme': 'night', 'app_skin': 'editorial'});
     await migrateLegacyThemeSettings(hasSkin);
     expect(hasSkin.writes['theme'], isNull);
+  });
+
+  test('migration tolerates settings read failures and stays idempotent',
+      () async {
+    final throwing = _ThrowingSettings();
+    await migrateLegacyThemeSettings(throwing);
+    await migrateLegacyThemeSettings(throwing);
+    expect(throwing.writes, isEmpty);
+
+    final settings = FakeSettings({'reading_theme': 'night'});
+    await migrateLegacyThemeSettings(settings);
+    expect(settings.writes['theme'], 'dark');
+    final writesBefore = settings.writes.length;
+    await migrateLegacyThemeSettings(settings);
+    expect(settings.writes.length, writesBefore);
+    expect(settings.writes['theme'], 'dark');
   });
 }
