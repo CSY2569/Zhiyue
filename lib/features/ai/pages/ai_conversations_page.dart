@@ -28,7 +28,9 @@ class _AiConversationsPageState extends ConsumerState<AiConversationsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final threads = ref.watch(aiProvider).threads;
+    // Window metadata only (C2/M3): the threads reference changes on
+    // add/remove/lazy load, never on a streaming tick.
+    final threads = ref.watch(aiProvider.select((s) => s.threads));
     // The selection survives window deletion (the right pane falls back to
     // the hint below); a stale id is harmless.
     final selected = threads.where((t) => t.id == _selectedId).firstOrNull;
@@ -116,7 +118,12 @@ class _AiConversationsPageState extends ConsumerState<AiConversationsPage> {
                     visualDensity: VisualDensity.compact,
                     onPressed: () => _confirmDelete(t),
                   ),
-                  onTap: () => setState(() => _selectedId = t.id),
+                  onTap: () {
+                    setState(() => _selectedId = t.id);
+                    // Messages load on demand (M3); the page's selection is
+                    // independent of the reader's active thread.
+                    ref.read(aiProvider.notifier).loadThreadMessages(t.id);
+                  },
                 ),
             ],
           );
@@ -153,7 +160,11 @@ class _AiConversationsPageState extends ConsumerState<AiConversationsPage> {
           ),
           const SizedBox(height: 4),
           Text(
-            '共 ${selected.messages.length} 条消息',
+            // Unloaded windows (M3 lazy history) fetch their messages on
+            // selection; the count appears once the load lands.
+            selected.messagesLoaded
+                ? '共 ${selected.messages.length} 条消息'
+                : '加载中…',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),

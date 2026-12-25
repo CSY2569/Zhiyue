@@ -821,7 +821,10 @@ void main() {
         .threadOf(container.read(aiProvider).activeThreadId)!;
     expect(thread.action, AiActionType.vision);
     expect(thread.messages.first.content, '（区域截图）');
-    expect(thread.messages.first.imagePng, png);
+    // M3: the PNG bytes are released from memory once persisted; replays
+    // go through the stored path instead.
+    expect(thread.messages.first.imagePng, isNull);
+    expect(thread.messages.first.imagePath, isNotNull);
     expect(thread.messages.last.content, '答案');
     expect(repo.savedMessages.values.first.map((m) => m.content).toList(),
         ['（区域截图）', '答案']);

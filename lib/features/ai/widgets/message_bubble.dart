@@ -53,14 +53,17 @@ class AiMessageBubble extends StatelessWidget {
   Future<void> _copy(BuildContext context) =>
       copyTextWithSnack(context, content, okLabel: '已复制该消息');
 
-  /// The screenshot widget (live PNG or the persisted file).
-  Widget _buildImage() {
+  /// The screenshot widget (live PNG or the persisted file). [cacheWidth]
+  /// downsamples the decode for the 220dp thumbnail slot (440 = 2x DPR, M6);
+  /// the full-size dialog decodes without it.
+  Widget _buildImage({int? cacheWidth}) {
     if (imagePng != null) {
-      return Image.memory(imagePng!, fit: BoxFit.contain);
+      return Image.memory(imagePng!, fit: BoxFit.contain, cacheWidth: cacheWidth);
     }
     return Image.file(
       File(imagePath!),
       fit: BoxFit.contain,
+      cacheWidth: cacheWidth,
       errorBuilder: (_, _, _) =>
           const Icon(LucideIcons.imageOff, color: Colors.black45),
     );
@@ -132,7 +135,9 @@ class AiMessageBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isUser = role == AiRole.user;
-    final image = imagePng != null || imagePath != null ? _buildImage() : null;
+    final image = imagePng != null || imagePath != null
+        ? _buildImage(cacheWidth: 440)
+        : null;
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(
@@ -181,28 +186,37 @@ class AiMessageBubble extends StatelessWidget {
                   children: [
                     if (_buildAnnotation(theme) != null)
                       _buildAnnotation(theme)!,
-                    MarkdownBody(
-                      // GFM is the default extension set.
-                      data: streaming ? '$content\n\n▍' : content,
-                      // $...$ / $$...$$ / \(...\) / \[...\] render as real
-                      // equations (flutter_math_fork), all three AI surfaces
-                      // (side panel / result card / history page) share this
-                      // bubble.
-                      inlineSyntaxes: latexInlineSyntaxes,
-                      builders: latexBuilders,
-                      // Never load remote images from model output: a
-                      // prompt-injected reply could otherwise be used as a
-                      // tracking pixel / limited data-exfiltration channel.
-                      sizedImageBuilder: (config) =>
-                          _BlockedImage(alt: config.alt),
-                      styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
-                        p: theme.textTheme.bodySmall,
-                        codeblockDecoration: BoxDecoration(
-                          color: theme.colorScheme.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(6),
+                    // While streaming, render plain text with a cursor (C1):
+                    // re-parsing the whole accumulated answer as Markdown +
+                    // LaTeX on every 80ms flush is O(n^2) over the turn. The
+                    // finished bubble switches to MarkdownBody exactly once.
+                    // Text stays selectable inside the panel's SelectionArea.
+                    if (streaming)
+                      Text('$content▍', style: theme.textTheme.bodySmall)
+                    else
+                      MarkdownBody(
+                        // GFM is the default extension set.
+                        data: content,
+                        // $...$ / $$...$$ / \(...\) / \[...\] render as real
+                        // equations (flutter_math_fork), all three AI surfaces
+                        // (side panel / result card / history page) share this
+                        // bubble.
+                        inlineSyntaxes: latexInlineSyntaxes,
+                        builders: latexBuilders,
+                        // Never load remote images from model output: a
+                        // prompt-injected reply could otherwise be used as a
+                        // tracking pixel / limited data-exfiltration channel.
+                        sizedImageBuilder: (config) =>
+                            _BlockedImage(alt: config.alt),
+                        styleSheet:
+                            MarkdownStyleSheet.fromTheme(theme).copyWith(
+                          p: theme.textTheme.bodySmall,
+                          codeblockDecoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
                         ),
                       ),
-                    ),
                   ],
                 ),
         ),

@@ -24,8 +24,10 @@ class AiThreadListHeader extends StatelessWidget {
 }
 
 /// One row in a conversation-window list: action icon, title and message
-/// count. [selected] and [trailing] are optional so the AI side panel and
-/// the 「AI 对话」 page share the row without sharing their lifecycle.
+/// count (once the window's messages are loaded -- M3 lazy history keeps
+/// unloaded windows at zero resident messages, so a count would read 0).
+/// [selected] and [trailing] are optional so the AI side panel and the
+/// 「AI 对话」 page share the row without sharing their lifecycle.
 class AiThreadTile extends StatelessWidget {
   const AiThreadTile({
     super.key,
@@ -47,10 +49,12 @@ class AiThreadTile extends StatelessWidget {
       selected: selected,
       leading: Icon(aiActionIcon(thread.action), size: 20),
       title: Text(thread.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        '${thread.messages.length} 条消息',
-        style: Theme.of(context).textTheme.bodySmall,
-      ),
+      subtitle: thread.messagesLoaded
+          ? Text(
+              '${thread.messages.length} 条消息',
+              style: Theme.of(context).textTheme.bodySmall,
+            )
+          : null,
       trailing: trailing,
       onTap: onTap,
     );

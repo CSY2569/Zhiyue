@@ -39,24 +39,18 @@ class ResultCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(aiProvider);
+    // Fine-grained watches (C2): the shell only needs visibility and
+    // position. Streaming ticks rebuild the tail bubble alone -- never the
+    // whole card -- because nothing watched here changes per flush.
+    final visible = ref.watch(aiProvider.select((s) => s.cardVisible));
     // Stays visible while streaming AND after completion (6.4.1); only user
     // actions (close / expand) hide it.
-    if (!state.cardVisible) return const SizedBox.shrink();
+    if (!visible) return const SizedBox.shrink();
 
     final theme = Theme.of(context);
     final screen = MediaQuery.sizeOf(context);
     final persisted = ref.watch(panelLayoutProvider.select((p) => p.cardSize));
-    final pos = state.cardPos;
-    final thread = state.threadOf(state.activeThreadId);
-    final messages = thread?.messages ?? const <AiChatMessage>[];
-    // The bottom bubble streams while this thread's answer is in flight.
-    final streamingHere =
-        state.cardStreaming &&
-        thread != null &&
-        state.streamingThreadId == thread.id;
-    final tail = streamingHere ? state.streamingText : null;
-    final conversation = _conversationText(messages, streamingTail: tail);
+    final pos = ref.watch(aiProvider.select((s) => s.cardPos));
 
     // Phones keep the FLOATING card (the user asked for it explicitly): the
     // persisted desktop size is clamped to the viewport instead of the card
@@ -88,7 +82,7 @@ class ResultCard extends ConsumerWidget {
       ((screen.height - cardSize.height) / 2 - keyboard / 2)
           .clamp(12.0, maxTop),
     );
-    final placed = (compact && state.cardPos == _defaultCardPos) ? centred : pos;
+    final placed = (compact && pos == _defaultCardPos) ? centred : pos;
 
     return Positioned(
       left: placed.dx.clamp(12.0, maxLeft),
@@ -108,16 +102,11 @@ class ResultCard extends ConsumerWidget {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(Golden.radiusPanel),
-              child: _cardBody(
-                context,
-                ref,
-                theme,
-                bubbleMax,
-                streamingHere,
-                tail,
-                messages,
-                conversation,
+              child: _CardBody(
+                bubbleMax: bubbleMax,
                 compact: compact,
+                bookId: bookId,
+                bookTitle: bookTitle,
               ),
             ),
           ),
@@ -135,7 +124,7 @@ class ResultCard extends ConsumerWidget {
   /// anything else made the first pan jump the card to that other spot, which
   /// is the "card teleports and the pointer no longer sits on its title bar"
   /// bug.
-  void _beginDrag(BuildContext context, WidgetRef ref) {
+  static void _beginDrag(BuildContext context, WidgetRef ref) {
     final screen = MediaQuery.sizeOf(context);
     final state = ref.read(aiProvider);
     final persisted = ref.read(panelLayoutProvider).cardSize;
@@ -164,7 +153,7 @@ class ResultCard extends ConsumerWidget {
 
   /// Moves the card by [delta], clamped to the viewport so the stored
   /// position always equals the drawn one (no dead zone at the edges).
-  void _dragCard(BuildContext context, WidgetRef ref, Offset delta) {
+  static void _dragCard(BuildContext context, WidgetRef ref, Offset delta) {
     final screen = MediaQuery.sizeOf(context);
     final persisted = ref.read(panelLayoutProvider).cardSize;
     final compact = PlatformHost.current.compactUi(screen.width);
@@ -185,25 +174,74 @@ class ResultCard extends ConsumerWidget {
   /// Desktop keeps the user-resized (and persisted) size. Phones start from
   /// it but clamp to what the viewport can hold with a comfortable margin, so
   /// a 440dp card does not run off a 360dp screen.
-  Size _effectiveSize(Size persisted, Size screen, bool compact) {
+  static Size _effectiveSize(Size persisted, Size screen, bool compact) {
     if (!compact) return persisted;
     final w = (screen.width - 24).clamp(280.0, persisted.width);
     final h = (screen.height * 0.62).clamp(260.0, screen.height - 96);
     return Size(w, h);
   }
 
-  /// The card's contents: title bar, transcript, input.
-  Widget _cardBody(
-    BuildContext context,
-    WidgetRef ref,
-    ThemeData theme,
-    double bubbleMax,
-    bool streamingHere,
-    String? tail,
-    List<AiChatMessage> messages,
-    String conversation, {
-    required bool compact,
+  /// Whole conversation as plain text (copy button); role labels keep turns
+  /// readable. Embedded screenshots are replaced with a placeholder.
+  static String _conversationText(
+    List<AiChatMessage> messages, {
+    String? streamingTail,
   }) {
+    final sb = StringBuffer();
+    for (final m in messages) {
+      final label = m.role == AiRole.user ? '用户' : 'AI';
+      final parts = <String>[];
+      if (m.actionType != null) {
+        parts.add('指令：${aiActionLabel(m.actionType!)}');
+      }
+      if (m.createdAt != null && m.createdAt!.isNotEmpty) {
+        parts.add('时间：${m.createdAt}');
+      }
+      if (parts.isNotEmpty) sb.writeln(parts.join('  '));
+      sb.writeln('$label：${m.content}');
+      sb.writeln();
+    }
+    if (streamingTail != null && streamingTail.isNotEmpty) {
+      sb.writeln('AI：$streamingTail');
+    }
+    return sb.toString().trim();
+  }
+}
+
+/// The card's contents: title bar, transcript, input. Watches only
+/// tick-stable fields (C2): the accumulated answer lives in
+/// [_CardStreamingTail], so a streaming flush rebuilds that bubble alone.
+class _CardBody extends ConsumerWidget {
+  const _CardBody({
+    required this.bubbleMax,
+    required this.compact,
+    this.bookId,
+    this.bookTitle,
+  });
+
+  final double bubbleMax;
+  final bool compact;
+  final int? bookId;
+  final String? bookTitle;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final (activeId, cardStreaming, streamingId) = ref.watch(
+      aiProvider.select(
+        (s) => (s.activeThreadId, s.cardStreaming, s.streamingThreadId),
+      ),
+    );
+    // The messages reference is swapped on real changes only (see
+    // [AiThreadState.messages]); streaming ticks reuse it, so the transcript
+    // does not rebuild per flush.
+    final messages = ref.watch(
+      aiProvider.select((s) => s.threadOf(s.activeThreadId)?.messages),
+    ) ?? const <AiChatMessage>[];
+    // The bottom bubble streams while this thread's answer is in flight.
+    final streamingHere =
+        cardStreaming && activeId != null && streamingId == activeId;
+
     return Stack(
       children: [
         Column(
@@ -220,13 +258,13 @@ class ResultCard extends ConsumerWidget {
               // the first frame is centred, so `_beginDrag` seeds the state
               // with that origin -- otherwise the first delta would apply to
               // the stale desktop default and teleport the card.
-              onPanStart: (_) => _beginDrag(context, ref),
+              onPanStart: (_) => ResultCard._beginDrag(context, ref),
               // Clamp every step to the viewport: the build already clamps
               // the drawn position, so a drag past the edge used to keep
               // accumulating out-of-range coordinates in `cardPos` -- the
               // card stayed pinned while the pointer moved on, and the title
               // bar no longer sat under the cursor.
-              onPanUpdate: (d) => _dragCard(context, ref, d.delta),
+              onPanUpdate: (d) => ResultCard._dragCard(context, ref, d.delta),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
                   Golden.s13,
@@ -262,11 +300,26 @@ class ResultCard extends ConsumerWidget {
                     ToolbarIconButton(
                       icon: LucideIcons.copy,
                       tooltip: '复制对话',
-                      onTap: () => copyTextWithSnack(
-                        context,
-                        conversation,
-                        okLabel: '已复制对话',
-                      ),
+                      // The transcript is joined lazily at tap time (C2):
+                      // building it per render concatenated the whole
+                      // conversation for a string only this button uses.
+                      onTap: () {
+                        final s = ref.read(aiProvider);
+                        final thread = s.threadOf(s.activeThreadId);
+                        final tail = (s.cardStreaming &&
+                                thread != null &&
+                                s.streamingThreadId == thread.id)
+                            ? s.streamingText
+                            : null;
+                        copyTextWithSnack(
+                          context,
+                          ResultCard._conversationText(
+                            thread?.messages ?? const <AiChatMessage>[],
+                            streamingTail: tail,
+                          ),
+                          okLabel: '已复制对话',
+                        );
+                      },
                     ),
                     ToolbarIconButton(
                       icon: LucideIcons.maximize,
@@ -286,34 +339,32 @@ class ResultCard extends ConsumerWidget {
             const Divider(height: 1),
             Expanded(
               // reverse: the newest message sits at the bottom and the
-              // list stays pinned to it while content streams in.
-              child: ListView(
+              // list stays pinned to it while content streams in. The
+              // builder only constructs on-screen bubbles (C2).
+              child: ListView.builder(
                 reverse: true,
                 padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-                children: [
-                  if (tail != null)
-                    tail.isEmpty
-                        ? const _StreamingCursor()
-                        : AiMessageBubble(
-                            role: AiRole.assistant,
-                            content: tail,
-                            streaming: true,
-                            maxWidth: bubbleMax,
-                            aiColor: theme.colorScheme.surfaceContainerHighest,
-                          ),
-                  ...messages.reversed.map(
-                    (m) => AiMessageBubble(
-                      role: m.role,
-                      content: m.content,
-                      imagePng: m.imagePng,
-                      imagePath: m.imagePath,
-                      actionType: m.actionType,
-                      createdAt: m.createdAt,
+                itemCount: messages.length + (streamingHere ? 1 : 0),
+                itemBuilder: (context, index) {
+                  if (streamingHere && index == 0) {
+                    return _CardStreamingTail(
                       maxWidth: bubbleMax,
                       aiColor: theme.colorScheme.surfaceContainerHighest,
-                    ),
-                  ),
-                ],
+                    );
+                  }
+                  final m = messages[
+                      messages.length - 1 - (index - (streamingHere ? 1 : 0))];
+                  return AiMessageBubble(
+                    role: m.role,
+                    content: m.content,
+                    imagePng: m.imagePng,
+                    imagePath: m.imagePath,
+                    actionType: m.actionType,
+                    createdAt: m.createdAt,
+                    maxWidth: bubbleMax,
+                    aiColor: theme.colorScheme.surfaceContainerHighest,
+                  );
+                },
               ),
             ),
             const Divider(height: 1),
@@ -355,31 +406,28 @@ class ResultCard extends ConsumerWidget {
       ],
     );
   }
+}
 
-  /// Whole conversation as plain text (copy button); role labels keep turns
-  /// readable. Embedded screenshots are replaced with a placeholder.
-  static String _conversationText(
-    List<AiChatMessage> messages, {
-    String? streamingTail,
-  }) {
-    final sb = StringBuffer();
-    for (final m in messages) {
-      final label = m.role == AiRole.user ? '用户' : 'AI';
-      final parts = <String>[];
-      if (m.actionType != null) {
-        parts.add('指令：${aiActionLabel(m.actionType!)}');
-      }
-      if (m.createdAt != null && m.createdAt!.isNotEmpty) {
-        parts.add('时间：${m.createdAt}');
-      }
-      if (parts.isNotEmpty) sb.writeln(parts.join('  '));
-      sb.writeln('$label：${m.content}');
-      sb.writeln();
-    }
-    if (streamingTail != null && streamingTail.isNotEmpty) {
-      sb.writeln('AI：$streamingTail');
-    }
-    return sb.toString().trim();
+/// The in-flight answer bubble: the ONLY widget that watches the streaming
+/// text (C2), so an 80ms flush rebuilds this bubble alone. Empty text shows
+/// the spinner placeholder instead.
+class _CardStreamingTail extends ConsumerWidget {
+  const _CardStreamingTail({required this.maxWidth, required this.aiColor});
+
+  final double maxWidth;
+  final Color aiColor;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = ref.watch(aiProvider.select((s) => s.streamingText));
+    if (text.isEmpty) return const _StreamingCursor();
+    return AiMessageBubble(
+      role: AiRole.assistant,
+      content: text,
+      streaming: true,
+      maxWidth: maxWidth,
+      aiColor: aiColor,
+    );
   }
 }
 

@@ -13,6 +13,7 @@ class AiThreadState {
     required this.title,
     this.dbId,
     this.bookId,
+    this.messagesLoaded = true,
   });
 
   final int id;
@@ -27,7 +28,18 @@ class AiThreadState {
   int? dbId;
   /// Completed turns; the in-flight assistant answer lives in
   /// [AiState.streamingText] until it finishes.
-  final List<AiChatMessage> messages = [];
+  ///
+  /// The list REFERENCE is swapped on every mutation (never mutated in
+  /// place): fine-grained `select` watchers rebuild on real message changes,
+  /// while streaming ticks -- which only touch [AiState.streamingText] --
+  /// reuse the same reference and never rebuild the transcript (C2).
+  List<AiChatMessage> messages = [];
+
+  /// Whether [messages] holds the window's full history. Windows restored
+  /// from the database at startup begin unloaded (M3 lazy history): their
+  /// messages load on first open/send and an LRU may evict them again
+  /// (resetting this flag) so only a few windows stay resident.
+  bool messagesLoaded;
 }
 
 /// A single chat message (role + markdown content). Carries the originating
@@ -49,6 +61,9 @@ class AiChatMessage {
   /// live session. When the message comes back from persisted history the
   /// PNG is gone and [imagePath] points at the stored screenshot file
   /// (absolute path, set by [listAiMessages]).
+  /// Once the turn is persisted successfully the live bytes are released
+  /// too (M3): the message is swapped to its [imagePath] form so the PNG
+  /// never stays resident for the whole session.
   final Uint8List? imagePng;
 
   /// Absolute path of the persisted screenshot (history reloads only).
