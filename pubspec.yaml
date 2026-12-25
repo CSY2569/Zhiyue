@@ -44,3 +44,9 @@ flutter:
 
   assets:
     - assets/
+
+  fonts:
+    - family: ZhiYueSerif
+      fonts:
+        - asset: assets/fonts/ZhiYueSerif-Bold.otf
+          weight: 700
