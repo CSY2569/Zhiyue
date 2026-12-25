@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/theme/layout_metrics.dart';
 import 'package:rbwa/core/widgets/app_overlay.dart';
 import 'package:rbwa/core/utils/clipboard.dart';
@@ -48,6 +49,11 @@ class ResultCard extends ConsumerWidget {
     if (!visible) return const SizedBox.shrink();
 
     final theme = Theme.of(context);
+    final spec = theme.extension<SkinSpec>();
+    final radius = BorderRadius.circular(
+      spec?.panelRadius ?? Golden.radiusPanel,
+    );
+    final shadow = spec?.panelShadow ?? Golden.panelShadow(theme.brightness);
     final screen = MediaQuery.sizeOf(context);
     final persisted = ref.watch(panelLayoutProvider.select((p) => p.cardSize));
     final pos = ref.watch(aiProvider.select((s) => s.cardPos));
@@ -94,14 +100,15 @@ class ResultCard extends ConsumerWidget {
           width: cardSize.width,
           height: cardSize.height,
           child: DecoratedBox(
+            key: const Key('result-card-surface'),
             decoration: BoxDecoration(
               color: appOverlayColor(context),
-              borderRadius: BorderRadius.circular(Golden.radiusPanel),
+              borderRadius: radius,
               border: Border.all(color: appOverlayBorder(context)),
-              boxShadow: Golden.panelShadow(theme.brightness),
+              boxShadow: shadow,
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(Golden.radiusPanel),
+              borderRadius: radius,
               child: _CardBody(
                 bubbleMax: bubbleMax,
                 compact: compact,
@@ -227,6 +234,7 @@ class _CardBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final spec = theme.extension<SkinSpec>();
     final (activeId, cardStreaming, streamingId) = ref.watch(
       aiProvider.select(
         (s) => (s.activeThreadId, s.cardStreaming, s.streamingThreadId),
@@ -248,8 +256,8 @@ class _CardBody extends ConsumerWidget {
           children: [
             // Title bar: the drag handle (FEATURES 8.4) -- kept off the
             // content area so the input field / messages stay
-            // gesture-clean. Styled like the library header: serif
-            // title, Fibonacci padding.
+            // gesture-clean. The skin decides whether the title is serif;
+            // padding stays on the Fibonacci ladder.
             GestureDetector(
               key: const Key('card-drag-handle'),
               behavior: HitTestBehavior.translucent,
@@ -283,7 +291,9 @@ class _CardBody extends ConsumerWidget {
                     Text(
                       'AI 结果',
                       style: theme.textTheme.titleSmall?.copyWith(
-                        fontFamily: 'serif',
+                        fontFamily: spec?.serifTitles == false
+                            ? null
+                            : 'ZhiYueSerif',
                         fontWeight: FontWeight.w600,
                       ),
                     ),

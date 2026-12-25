@@ -68,7 +68,6 @@ class _AiComposerFieldState extends State<AiComposerField> {
         decoration: InputDecoration(
           hintText: widget.hint,
           isDense: true,
-          border: const OutlineInputBorder(),
           suffixIcon: widget.showSendButton
               ? IconButton(
                   icon: const Icon(LucideIcons.send, size: 20),

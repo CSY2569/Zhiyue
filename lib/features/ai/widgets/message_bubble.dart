@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/utils/clipboard.dart';
 import 'package:rbwa/features/ai/widgets/latex.dart';
 import 'package:rbwa/src/rust/models/ai.dart';
@@ -134,6 +135,9 @@ class AiMessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final spec = theme.extension<SkinSpec>();
+    final radius = BorderRadius.circular(spec?.radiusMedium ?? 8);
+    final imageRadius = BorderRadius.circular(spec?.radiusSmall ?? 6);
     final isUser = role == AiRole.user;
     final image = imagePng != null || imagePath != null
         ? _buildImage(cacheWidth: 440)
@@ -144,6 +148,7 @@ class AiMessageBubble extends StatelessWidget {
         onSecondaryTapDown: (_) => _copy(context),
         onLongPress: () => _copy(context),
         child: Container(
+          key: const Key('message-bubble'),
           margin: const EdgeInsets.symmetric(vertical: 4),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           constraints: BoxConstraints(maxWidth: maxWidth),
@@ -151,7 +156,7 @@ class AiMessageBubble extends StatelessWidget {
             color: isUser
                 ? theme.colorScheme.primaryContainer
                 : (aiColor ?? theme.colorScheme.surfaceContainerHigh),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: radius,
           ),
           child: isUser
               ? Column(
@@ -166,7 +171,7 @@ class AiMessageBubble extends StatelessWidget {
                         child: MouseRegion(
                           cursor: SystemMouseCursors.click,
                           child: ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: imageRadius,
                             child: SizedBox(
                               width: 220,
                               height: 150,
@@ -236,11 +241,14 @@ class _BlockedImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final radius = BorderRadius.circular(
+      theme.extension<SkinSpec>()?.radiusSmall ?? 6,
+    );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: radius,
         border: Border.all(
           color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
         ),
