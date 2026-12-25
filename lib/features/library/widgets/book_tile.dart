@@ -198,7 +198,6 @@ class _Card extends StatelessWidget {
       isCard ? (spec?.cardRadius ?? 6) : (spec?.radiusMedium ?? 6),
     );
     final cardRadius = BorderRadius.circular(spec?.cardRadius ?? 6);
-    final serifTitles = spec?.serifTitles ?? true;
     // Paper covers lift off the panel with their own shadow; graphite and
     // warm get none (warm's card itself carries the soft panel shadow).
     final coverShadow = spec?.coverShadow ??
@@ -348,8 +347,9 @@ class _Card extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      fontFamily: serifTitles ? 'serif' : null,
-                      fontStyle: serifTitles ? FontStyle.italic : null,
+                      // Card titles are content, not display headings: all
+                      // skins keep them in the body sans so they stay legible
+                      // under the cover whatever the skin's title treatment.
                       height: 1.25,
                       color: theme.colorScheme.onSurface,
                     ),

@@ -97,10 +97,11 @@ void main() {
       // The reference design has no card container: a Card here would add
       // Material elevation and padding the design does not have.
       expect(find.byType(Card), findsNothing);
-      // Title is serif italic.
+      // Card titles are content, not display headings: all skins keep them
+      // in the body sans (the old serif-italic treatment is gone).
       final title = tester.widget<Text>(find.text('算法设计'));
-      expect(title.style?.fontStyle, FontStyle.italic);
-      expect(title.style?.fontFamily, 'serif');
+      expect(title.style?.fontStyle, isNot(FontStyle.italic));
+      expect(title.style?.fontFamily, isNot('serif'));
       // Meta line carries the date and the page count.
       expect(find.textContaining('26/06/29'), findsOneWidget);
       expect(find.textContaining('575 页'), findsOneWidget);
