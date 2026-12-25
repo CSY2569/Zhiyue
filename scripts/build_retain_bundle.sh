@@ -119,10 +119,14 @@ OUT="$DIST/ZhiYue-${VERSION}-retainpdf-x86_64.AppImage"
 # A running instance keeps the old file open (ETXTBSY): appimagetool then
 # fails silently -- unlink first (the running process keeps its inode).
 rm -f "$OUT"
-"$APPIMAGE_TOOL" --runtime-file "$RUNTIME_FILE" "$APPDIR" "$OUT" >/dev/null 2>&1 || true
+# --appimage-extract-and-run: sandboxed builds have no /dev/fuse, so the tool
+# cannot FUSE-mount itself; extract to a temp dir and run instead.
+"$APPIMAGE_TOOL" --appimage-extract-and-run --runtime-file "$RUNTIME_FILE" \
+  "$APPDIR" "$OUT" >/dev/null 2>&1 || true
 if [ ! -f "$OUT" ]; then
   echo "appimagetool failed; rerunning with output for diagnosis" >&2
-  "$APPIMAGE_TOOL" --runtime-file "$RUNTIME_FILE" "$APPDIR" "$OUT"
+  "$APPIMAGE_TOOL" --appimage-extract-and-run --runtime-file "$RUNTIME_FILE" \
+    "$APPDIR" "$OUT"
   exit 1
 fi
 echo

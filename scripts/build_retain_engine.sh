@@ -103,6 +103,27 @@ done
 # 5. 字体
 cp -f "$VENDOR/fonts/SourceHanSerifSC-Regular.otf" "$VENDOR/fonts/SourceHanSerifSC-Bold.otf" "$OUT/fonts/"
 
+# 5b. 精简引擎（S2）：uv 托管的完整 CPython 与 wheel 二进制都带调试符号，
+# 标准库还带着无头 PDF 管线永远不导入的 Tcl/Tk 与工具模块。strip 全部 ELF
+# 并裁掉死重，可省约 100MB。幂等：重复执行安全（已 strip 的文件再 strip 无操作）。
+log "精简引擎（strip ELF + 裁剪 Tcl/Tk 与无用标准库）"
+PYLIB="$OUT/python/lib/python3.11"
+rm -rf "$PYLIB/ensurepip" "$PYLIB/idlelib" "$PYLIB/lib2to3" "$PYLIB/pydoc_data" \
+       "$PYLIB/tkinter" "$PYLIB/turtledemo" "$PYLIB/test" \
+       "$OUT/python/include" "$OUT/python/share" "$OUT/python/lib/pkgconfig" \
+       "$OUT/python/lib/itcl4.3.5" "$OUT/python/lib/tcl9" "$OUT/python/lib/tcl9.0" \
+       "$OUT/python/lib/tk9.0" "$OUT/python/lib/thread3.0.4" \
+       "$OUT/python/lib/libtcl9.0.so" "$OUT/python/lib/libtcl9tk9.0.so"
+find "$OUT/python" "$OUT/site-packages" -type d -name '__pycache__' -prune -exec rm -rf {} + 2>/dev/null || true
+# 只 strip 真正的 ELF（链接脚本 / 文本文件不能动）。
+find "$OUT/python" "$OUT/site-packages" "$OUT/bin" -type f \
+    \( -name '*.so*' -o -name 'python3.11' -o -name 'typst' \) -print0 2>/dev/null \
+  | while IFS= read -r -d '' f; do
+      if file -b "$f" | grep -q '^ELF'; then
+        strip --strip-unneeded "$f" 2>/dev/null || true
+      fi
+    done
+
 # 6. 清单
 # size_bytes lets the app report the footprint WITHOUT walking the tree on
 # every status probe (a 300MB walk blocked the settings UI).

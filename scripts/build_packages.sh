@@ -36,7 +36,24 @@ echo "==> OCR models (shipped inside the packages, both modes)"
 if [ -f "$BUNDLE/models/fast/det.onnx" ] && [ -f "$BUNDLE/models/high_precision/det.onnx" ]; then
   echo "    models already present in bundle (fast + high_precision)"
 else
-  bash "$SCRIPT_DIR/download_ocr_models.sh" --all --dir "$BUNDLE/models"
+  # `flutter build` regenerates the bundle and drops manually staged files,
+  # so prefer a local source (in-repo Android assets or the dev app-data
+  # install) over a fresh ~210MB download.
+  MODELS_SRC="${RBWA_OCR_MODELS_SRC:-}"
+  if [ -z "$MODELS_SRC" ]; then
+    for cand in "$PROJECT_ROOT/android/app/src/main/assets/models" \
+               "$HOME/.local/share/RBWA/models"; do
+      if [ -f "$cand/fast/det.onnx" ] && [ -f "$cand/high_precision/det.onnx" ]; then
+        MODELS_SRC="$cand"; break
+      fi
+    done
+  fi
+  if [ -n "$MODELS_SRC" ]; then
+    echo "    copying models from $MODELS_SRC"
+    cp -a "$MODELS_SRC" "$BUNDLE/models"
+  else
+    bash "$SCRIPT_DIR/download_ocr_models.sh" --all --dir "$BUNDLE/models"
+  fi
 fi
 du -sh "$BUNDLE/models"
 echo "==> RetainPDF engine (对照阅读, optional)"
@@ -47,6 +64,20 @@ elif [ -f "$SCRIPT_DIR/../engine-dev/retainpdf/engine.json" ]; then
   echo "    staged engine from engine-dev"
 else
   echo "    no engine assembled; 对照阅读 will report 引擎未找到"
+fi
+# Manifest: mark the bundled engine and refresh its footprint (engine.rs
+# resolves bundled-ness by directory presence; the JSON fields feed the
+# settings display, so a stale size_bytes would misreport the footprint).
+if [ -f "$BUNDLE/retainpdf/engine.json" ]; then
+  ENGINE_SIZE="$(du -sb "$BUNDLE/retainpdf" | cut -f1)"
+  python3 -c '
+import json, sys
+p = sys.argv[1]
+m = json.load(open(p))
+m["bundled"] = True
+m["size_bytes"] = int(sys.argv[2])
+json.dump(m, open(p, "w"), indent=1, ensure_ascii=False)
+' "$BUNDLE/retainpdf/engine.json" "$ENGINE_SIZE"
 fi
 
 # ---------------------------------------------------------------------------
@@ -67,7 +98,11 @@ cp "$PROJECT_ROOT/LICENSE" "$RPMBUILD_DIR/SOURCES/"
 # Clear previous RPMS so a stale build (e.g. an older version) is not picked
 # up by the glob below and copied into dist/ alongside the fresh one.
 rm -f "$RPMBUILD_DIR"/RPMS/x86_64/ZhiYue-*.x86_64.rpm
-rpmbuild -bb "$RPMBUILD_DIR/SOURCES/packaging/ZhiYue.spec" >/dev/null
+# rpmbuild's default scriptlet tmpdir is /var/tmp, which is read-only in
+# sandboxed builds -- keep it inside the (writable) rpmbuild tree.
+mkdir -p "$RPMBUILD_DIR/TMP"
+rpmbuild --define "_tmppath $RPMBUILD_DIR/TMP" \
+  -bb "$RPMBUILD_DIR/SOURCES/packaging/ZhiYue.spec" >/dev/null
 cp "$RPMBUILD_DIR"/RPMS/x86_64/ZhiYue-*.x86_64.rpm "$DIST/"
 
 # ---------------------------------------------------------------------------
@@ -106,7 +141,10 @@ exec "$HERE/ZhiYue" "$@"
 EOF
 chmod +x "$APPDIR/AppRun"
 
-"$APPIMAGETOOL" --runtime-file "$RUNTIME" "$APPDIR" "$DIST/ZhiYue-x86_64.AppImage" >/dev/null
+# --appimage-extract-and-run: sandboxed builds have no /dev/fuse, so the
+# tool cannot FUSE-mount itself; extract to a temp dir and run instead.
+"$APPIMAGETOOL" --appimage-extract-and-run --runtime-file "$RUNTIME" \
+  "$APPDIR" "$DIST/ZhiYue-x86_64.AppImage" >/dev/null
 
 echo
 echo "==> Done. Artifacts in $DIST:"

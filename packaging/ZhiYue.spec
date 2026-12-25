@@ -79,7 +79,7 @@ install -m 644 %{_sourcedir}/LICENSE %{buildroot}%{_datadir}/licenses/zhiyue/LIC
 %{_datadir}/icons/hicolor/512x512/apps/zhiyue.png
 
 %changelog
-* Sat Nov 29 2026 ZhiYue <zhiyue@localhost> - 1.1.0-1
+* Sun Nov 29 2026 ZhiYue <zhiyue@localhost> - 1.1.0-1
 - Windows gains the RetainPDF translation engine (对照阅读 parity with
   Linux); outline editing, AI history window, background OCR model copy.
 
