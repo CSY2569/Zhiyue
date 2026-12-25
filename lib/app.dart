@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,7 +7,10 @@ import 'package:rbwa/platform/platform_host.dart';
 import 'package:rbwa/core/theme/app_theme.dart';
 import 'package:rbwa/core/theme/reading_theme.dart';
 import 'package:rbwa/core/theme/reading_theme_controller.dart';
+import 'package:rbwa/data/repositories/reader_repository.dart';
 import 'package:rbwa/features/library/providers/library_providers.dart';
+import 'package:rbwa/features/reader/providers/bitmap_cache.dart';
+import 'package:rbwa/features/reader/providers/thumbnail_cache.dart';
 import 'package:rbwa/core/theme/theme_controller.dart';
 import 'package:rbwa/router/app_router.dart';
 
@@ -76,6 +81,18 @@ class _RbwaAppState extends ConsumerState<RbwaApp> with WidgetsBindingObserver {
   }
 
   @override
+  void didHaveMemoryPressure() {
+    // System memory pressure: drop the app's largest allocations -- decoded
+    // page bitmaps and thumbnails -- and release the resident OCR engines
+    // (hundreds of MB for the server model set). The visible page re-renders
+    // on demand. Translated-page images stay: their pane may still be
+    // painting them, and disposing a ui.Image under a live RawImage throws.
+    ref.read(bitmapCacheProvider).trim();
+    ref.read(thumbnailCacheProvider.notifier).clear();
+    unawaited(ref.read(readerRepositoryProvider).releaseOcrEngine());
+  }
+
+  @override
   Widget build(BuildContext context) {
     final choice = ref.watch(readingThemeControllerProvider);
     final mode = ref.watch(themeControllerProvider);
@@ -93,4 +110,3 @@ class _RbwaAppState extends ConsumerState<RbwaApp> with WidgetsBindingObserver {
     );
   }
 }
-

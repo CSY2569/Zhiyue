@@ -21,6 +21,10 @@ import 'package:rbwa/src/rust/frb_generated.dart';
 /// Android branches, so merges never touch it.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Book covers decode through Flutter's global ImageCache (default 100MB /
+  // 1000 images) -- a large library keeps it permanently full. Covers are
+  // cheap to re-decode (360px cacheWidth), so hold the cache to 32MB (M7).
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 32 << 20;
   PlatformHost.install(platformHost);
   final host = PlatformHost.current;
 
