@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:rbwa/core/settings/settings_store.dart';
+import 'package:rbwa/core/theme/theme_migration.dart';
 import 'package:rbwa/data/repositories/settings_repository.dart';
 
 /// Theme mode preference (FEATURES 8.2 / 8.3).
@@ -19,6 +20,7 @@ class ThemeController extends Notifier<ThemeMode> {
   }
 
   Future<void> _hydrate() async {
+    await migrateLegacyThemeSettings(ref.read(settingsRepositoryProvider));
     final value = await loadSetting(
       ref.read(settingsRepositoryProvider),
       _key,

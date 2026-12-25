@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/theme/app_theme.dart';
 import 'package:rbwa/core/theme/reading_theme.dart';
+import 'package:rbwa/core/theme/skin_controller.dart';
+import 'package:rbwa/core/theme/theme_migration.dart';
+import 'package:rbwa/data/repositories/settings_repository.dart';
+
+import 'helpers/fake_settings.dart';
 
 void main() {
   test('each skin has distinct light/dark tokens matching the spec', () {
@@ -87,5 +93,33 @@ void main() {
     expect(c.extension<SkinSpec>()!.panelRadius, 20);
     // Reading palette is attached independently of the skin/brightness.
     expect(a.extension<ReadingPalette>()!.pageTint, ReadingPalette.paper.pageTint);
+  });
+
+  test('skin controller defaults to editorial, hydrates and persists', () async {
+    final settings = FakeSettings({'app_skin': 'warm'});
+    final c = ProviderContainer(overrides: [
+      settingsRepositoryProvider.overrideWithValue(settings),
+    ]);
+    addTearDown(c.dispose);
+    expect(c.read(skinControllerProvider), AppSkin.editorial);
+    await Future<void>.delayed(Duration.zero);
+    expect(c.read(skinControllerProvider), AppSkin.warm);
+    await c.read(skinControllerProvider.notifier).set(AppSkin.graphite);
+    expect(settings.writes['app_skin'], 'graphite');
+  });
+
+  test('legacy night reading theme migrates to dark theme mode once', () async {
+    final settings = FakeSettings({'reading_theme': 'night'});
+    await migrateLegacyThemeSettings(settings);
+    expect(settings.writes['theme'], 'dark');
+    final paper = FakeSettings({'reading_theme': 'parchment'});
+    await migrateLegacyThemeSettings(paper);
+    expect(paper.writes['theme'], 'light');
+    final auto = FakeSettings({'reading_theme': 'auto'});
+    await migrateLegacyThemeSettings(auto);
+    expect(auto.writes['theme'], isNull);
+    final hasSkin = FakeSettings({'reading_theme': 'night', 'app_skin': 'editorial'});
+    await migrateLegacyThemeSettings(hasSkin);
+    expect(hasSkin.writes['theme'], isNull);
   });
 }
