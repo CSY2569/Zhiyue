@@ -365,6 +365,49 @@ void main() {
       expect(find.text('翻译'), findsNothing);
     });
 
+    testWidgets(
+        'multi-line selection near the top: gate uses the first-line anchor',
+        (tester) async {
+      PlatformHost.install(const _MouseHost());
+      final container = ProviderContainer(overrides: [
+        settingsRepositoryProvider
+            .overrideWithValue(FakeSettings({'select_ai_popup': 'true'})),
+        aiRepositoryProvider.overrideWithValue(FakeAiRepo()),
+      ]);
+      addTearDown(container.dispose);
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: Stack(children: [
+              FloatingToolbar(bookId: 1, bookTitle: '测试书'),
+              SelectionAiPopup(bookId: 1, bookTitle: '测试书'),
+            ]),
+          ),
+        ),
+      ));
+      await tester.pump();
+      container.read(selectAiPopupProvider);
+      container.read(selectionProvider.notifier).commitSelection(
+            Selection(
+              page: 0,
+              anchorIndex: 0,
+              currentIndex: 5,
+              text: '两行测试',
+              lineRects: [
+                NormRect(x: 0.1, y: 0.1, w: 0.3, h: 0.05),
+                NormRect(x: 0.1, y: 0.2, w: 0.3, h: 0.05),
+              ],
+            ),
+            // 首行贴顶：工具条会翻到首行下方；末行更低——闸门必须按首行判断。
+            const Rect.fromLTWH(300, 52, 200, 20),
+            belowAnchor: const Rect.fromLTWH(300, 72, 200, 20),
+          );
+      await tester.pump(const Duration(milliseconds: 300));
+      // 卡片让位隐藏（工具条自身提供翻译/解释），不与之重叠。
+      expect(find.byTooltip('关闭'), findsNothing);
+    });
+
     testWidgets('mounted with the toolbar: no overlap in the normal case',
         (tester) async {
       PlatformHost.install(const _MouseHost());

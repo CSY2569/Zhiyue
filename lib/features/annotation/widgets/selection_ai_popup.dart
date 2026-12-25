@@ -10,11 +10,14 @@ import 'package:rbwa/core/widgets/app_overlay.dart';
 import 'package:rbwa/features/ai/providers/ai_provider.dart';
 import 'package:rbwa/features/annotation/providers/select_ai_popup_provider.dart';
 import 'package:rbwa/features/annotation/providers/selection_provider.dart';
+import 'package:rbwa/features/annotation/widgets/floating_toolbar.dart'
+    show selectionToolbarHeightProvider;
 import 'package:rbwa/src/rust/models/ai.dart' show AiActionType;
 
-/// Conservative heights used to decide whether the card has a clear band:
-/// the desktop mark toolbar is one row (~44 + gaps), the card is one row of
-/// compact buttons. Overestimates only suppress the card a few pixels early.
+/// Clearance fallbacks: the toolbar publishes its measured height (see
+/// [selectionToolbarHeightProvider]); 56 is the conservative estimate used
+/// until the bar has been laid out once. The card is one row of compact
+/// buttons, estimated at 56 for the "fits below" check.
 const double _kToolbarBand = 56;
 const double _kCardHeight = 56;
 
@@ -33,6 +36,13 @@ class SelectionAiPopup extends ConsumerWidget {
     final popup = ref.watch(selectAiPopupProvider);
     final anchor = popup.anchor;
     if (!popup.visible || anchor == null) return const SizedBox.shrink();
+    // The toolbar flips below against its FIRST-line anchor, not the popup's
+    // last-line anchor -- multi-line selections near the top differ, so the
+    // clearance check must use the same anchor the toolbar lays out with.
+    final toolbarAnchor =
+        ref.watch(selectionProvider.select((s) => s.toolbarAnchor));
+    final toolbarHeight =
+        ref.watch(selectionToolbarHeightProvider) ?? _kToolbarBand;
     return LayoutBuilder(builder: (context, constraints) {
       final screen = Size(constraints.maxWidth, constraints.maxHeight);
       // The mark toolbar prefers the band ABOVE the selection and flips
@@ -42,7 +52,8 @@ class SelectionAiPopup extends ConsumerWidget {
       // the toolbar has room above AND the card fits below -- near either
       // edge the card yields to the toolbar, whose own translate/explain
       // buttons are the same accelerator.
-      final toolbarAbove = anchor.top - 8 - _kToolbarBand >= 8;
+      final toolbarAbove =
+          toolbarAnchor != null && toolbarAnchor.top - 8 - toolbarHeight >= 8;
       final fitsBelow = anchor.bottom + 8 + _kCardHeight <= screen.height - 12;
       if (!toolbarAbove || !fitsBelow) return const SizedBox.shrink();
       final card = Material(

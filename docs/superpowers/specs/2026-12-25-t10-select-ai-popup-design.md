@@ -70,11 +70,12 @@
 - 只 watch `selectAiPopupProvider`；不可见时 `SizedBox.shrink`。
 - 定位：锚点下方 8px；水平居中于锚点并 clamp 进视口（左右留 12px）；
   **不遮挡工具条优先于翻转**（终审修正）：工具条默认在选区上方、贴顶时会翻到选区下方；卡片只在
-  「工具条能在上方安放（保守估计 56dp 带 + 8dp 间隙）」且「卡片下方放得下（保守 56dp）」时显示，
+  「工具条能在上方安放（按工具条的**首行锚点** + **实测高度**判断，未测得时回退 56dp）」且
+  「卡片下方放得下（保守 56dp）」时显示，
   否则隐藏让位（工具条自带翻译/解释按钮，功能不缺失）。布局用 `CustomSingleChildLayout`（与工具条同模式）。
   卡片面板样式与工具条/结果卡片一致（appOverlayColor + 发丝边框 + 18dp 圆角）。
-- 外观：紧凑单行卡片，「翻译」「解释」按钮 + 关闭（×）；沿用工具条的卡片装饰风格
-  （圆角/阴影/配色取 Theme，与 floating_toolbar 一致）。
+- 外观：紧凑单行卡片，「翻译」「解释」按钮 + 关闭（×）；与工具条同一面板语言
+  （appOverlayColor + 发丝边框 + Golden.radiusPanel，无阴影）。
 - 行为：
   - 翻译/解释 → `aiProvider.notifier.startAction(action, sel.text, bookId, bookTitle)` →
     `selectionProvider.notifier.clear()`（与 `_aiAction` 逐字同路径）；选区清除后卡片自动消失，
