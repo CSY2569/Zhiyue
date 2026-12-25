@@ -4,13 +4,27 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:rbwa/data/repositories/settings_repository.dart';
 import 'package:rbwa/features/annotation/models/selection.dart';
+import 'package:rbwa/features/annotation/providers/select_ai_popup_provider.dart';
 import 'package:rbwa/features/annotation/providers/selection_provider.dart';
 import 'package:rbwa/features/reader/providers/select_ai_popup_settings.dart';
 import 'package:rbwa/features/settings/widgets/reader_section.dart';
 import 'package:rbwa/features/settings/widgets/settings_draft.dart';
+import 'package:rbwa/platform/platform_host.dart';
 import 'package:rbwa/src/rust/models/annotation.dart' show NormRect;
 
 import 'helpers/fake_settings.dart';
+
+class _TouchHost extends PlatformHost {
+  const _TouchHost();
+  @override
+  bool get touch => true;
+}
+
+class _MouseHost extends PlatformHost {
+  const _MouseHost();
+  @override
+  bool get touch => false;
+}
 
 void main() {
   test('popup setting defaults off, hydrates true from KV', () async {
@@ -86,5 +100,122 @@ void main() {
         sel, Rect.zero, belowAnchor: const Rect.fromLTWH(0, 20, 10, 16));
     container.read(selectionProvider.notifier).updateSelection(sel);
     expect(container.read(selectionProvider).aiPopupAnchor, isNull);
+  });
+
+  group('popup timing', () {
+    tearDown(() => PlatformHost.install(const _MouseHost()));
+
+    Selection sel() => Selection(
+          page: 0, anchorIndex: 0, currentIndex: 3, text: '测试文本',
+          lineRects: [NormRect(x: 0.1, y: 0.2, w: 0.3, h: 0.05)],
+        );
+    const above = Rect.fromLTWH(10, 20, 100, 16);
+    const below = Rect.fromLTWH(10, 40, 100, 16);
+
+    Future<ProviderContainer> boot(
+      WidgetTester tester, {
+      bool enabled = true,
+      bool touch = false,
+    }) async {
+      PlatformHost.install(touch ? const _TouchHost() : const _MouseHost());
+      final container = ProviderContainer(overrides: [
+        settingsRepositoryProvider.overrideWithValue(
+            FakeSettings({if (enabled) 'select_ai_popup': 'true'})),
+      ]);
+      addTearDown(container.dispose);
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: SizedBox()),
+      ));
+      // Initialize listeners first: this lazily builds the enabled provider
+      // and starts its async hydration; the pump below flushes it, so the
+      // setting is settled before the test commits a selection.
+      container.read(selectAiPopupProvider);
+      await tester.pump(); // hydrate the setting
+      return container;
+    }
+
+    testWidgets('off by default: no popup after commit', (tester) async {
+      final c = await boot(tester, enabled: false);
+      c.read(selectionProvider.notifier).commitSelection(sel(), above, belowAnchor: below);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(c.read(selectAiPopupProvider).visible, false);
+    });
+
+    testWidgets('on: appears after 300ms, not before', (tester) async {
+      final c = await boot(tester);
+      c.read(selectionProvider.notifier).commitSelection(sel(), above, belowAnchor: below);
+      await tester.pump(const Duration(milliseconds: 299));
+      expect(c.read(selectAiPopupProvider).visible, false);
+      await tester.pump(const Duration(milliseconds: 1));
+      final s = c.read(selectAiPopupProvider);
+      expect(s.visible, true);
+      expect(s.anchor, below);
+    });
+
+    testWidgets('drag cancels; re-commit restarts', (tester) async {
+      final c = await boot(tester);
+      final n = c.read(selectionProvider.notifier);
+      n.commitSelection(sel(), above, belowAnchor: below);
+      await tester.pump(const Duration(milliseconds: 200));
+      n.updateSelection(sel()); // dragging: anchor cleared
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(c.read(selectAiPopupProvider).visible, false);
+      n.commitSelection(sel(), above, belowAnchor: below);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(c.read(selectAiPopupProvider).visible, true);
+    });
+
+    testWidgets('clear hides and cancels', (tester) async {
+      final c = await boot(tester);
+      final n = c.read(selectionProvider.notifier);
+      n.commitSelection(sel(), above, belowAnchor: below);
+      await tester.pump(const Duration(milliseconds: 300));
+      n.clear();
+      expect(c.read(selectAiPopupProvider).visible, false);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(c.read(selectAiPopupProvider).visible, false);
+    });
+
+    testWidgets('composer open hides the popup', (tester) async {
+      final c = await boot(tester);
+      final n = c.read(selectionProvider.notifier);
+      n.commitSelection(sel(), above, belowAnchor: below);
+      await tester.pump(const Duration(milliseconds: 300));
+      n.openComposer(Offset.zero);
+      expect(c.read(selectAiPopupProvider).visible, false);
+    });
+
+    testWidgets('dismiss hides for this selection only', (tester) async {
+      final c = await boot(tester);
+      final n = c.read(selectionProvider.notifier);
+      final s = sel();
+      n.commitSelection(s, above, belowAnchor: below);
+      await tester.pump(const Duration(milliseconds: 300));
+      c.read(selectAiPopupProvider.notifier).dismiss();
+      expect(c.read(selectAiPopupProvider).visible, false);
+      n.commitSelection(s, above, belowAnchor: below); // same selection re-committed
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(c.read(selectAiPopupProvider).visible, false);
+      n.clear();
+      n.commitSelection(sel(), above, belowAnchor: below); // new selection
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(c.read(selectAiPopupProvider).visible, true);
+    });
+
+    testWidgets('touch platform never pops', (tester) async {
+      final c = await boot(tester, touch: true);
+      c.read(selectionProvider.notifier).commitSelection(sel(), above, belowAnchor: below);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(c.read(selectAiPopupProvider).visible, false);
+    });
+
+    testWidgets('setting flipped off hides immediately', (tester) async {
+      final c = await boot(tester);
+      c.read(selectionProvider.notifier).commitSelection(sel(), above, belowAnchor: below);
+      await tester.pump(const Duration(milliseconds: 300));
+      await c.read(selectAiPopupEnabledProvider.notifier).set(false);
+      expect(c.read(selectAiPopupProvider).visible, false);
+    });
   });
 }
