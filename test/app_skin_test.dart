@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rbwa/core/theme/app_skin.dart';
+import 'package:rbwa/core/theme/app_theme.dart';
+import 'package:rbwa/core/theme/reading_theme.dart';
 
 void main() {
   test('each skin has distinct light/dark tokens matching the spec', () {
@@ -55,5 +57,27 @@ void main() {
     expect(a.serifTitles, isTrue);
     expect(b.serifTitles, isFalse);
     expect(c.serifTitles, isFalse);
+  });
+
+  test('forSkin builds scheme, typography and SkinSpec per skin', () {
+    ThemeData t(AppSkin s, Brightness b) => AppTheme.forSkin(s, b,
+        palette: readingPaletteFor(ReadingTheme.paper));
+    final a = t(AppSkin.editorial, Brightness.light);
+    expect(a.colorScheme.surface,
+        SkinColors.of(AppSkin.editorial, Brightness.light).background);
+    expect(a.colorScheme.primary,
+        SkinColors.of(AppSkin.editorial, Brightness.light).accent);
+    expect(a.textTheme.displaySmall!.fontFamily, 'ZhiYueSerif');
+    expect(a.extension<SkinSpec>()!.skin, AppSkin.editorial);
+    expect(a.extension<ReadingPalette>(), isNotNull);
+    final b = t(AppSkin.graphite, Brightness.dark);
+    expect(b.colorScheme.surface, const Color(0xFF101112));
+    expect(b.textTheme.displaySmall!.fontFamily, isNot('ZhiYueSerif'));
+    expect(b.extension<SkinSpec>()!.bookTileStyle, SkinBookTileStyle.flatBordered);
+    final c = t(AppSkin.warm, Brightness.light);
+    expect(c.colorScheme.primary, const Color(0xFFC2673F));
+    expect(c.extension<SkinSpec>()!.panelRadius, 20);
+    // Reading palette is attached independently of the skin/brightness.
+    expect(a.extension<ReadingPalette>()!.pageTint, ReadingPalette.paper.pageTint);
   });
 }

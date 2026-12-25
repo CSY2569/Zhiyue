@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/theme/layout_metrics.dart';
 import 'package:rbwa/core/theme/reading_theme.dart';
 
@@ -10,6 +11,11 @@ import 'package:rbwa/core/theme/reading_theme.dart';
 /// overrides the scheme per reading theme via [forReadingTheme] -- canvas /
 /// card / text colors then come from the active [ReadingPalette], which is
 /// attached as a theme extension so widgets can reach the bitmap filters.
+///
+/// [forSkin] builds the skin-based theme (one [AppSkin] × [Brightness]) and
+/// attaches the reading palette independently of the skin. [light], [dark]
+/// and [forReadingTheme] stay as the legacy reading-theme entry points until
+/// the app switches to the skin wiring.
 class AppTheme {
   AppTheme._();
 
@@ -21,6 +27,189 @@ class AppTheme {
   static ThemeData light() => forReadingTheme(ReadingTheme.paper);
 
   static ThemeData dark() => forReadingTheme(ReadingTheme.night);
+
+  /// App themes built from a [AppSkin] × [Brightness]; the reading page palette
+  /// rides along as a [ReadingPalette] extension (page rendering only).
+  static ThemeData forSkin(
+    AppSkin skin,
+    Brightness brightness, {
+    required ReadingPalette palette,
+  }) {
+    final t = SkinColors.of(skin, brightness);
+    final spec = SkinSpec.of(skin, brightness);
+    final seeded =
+        ColorScheme.fromSeed(seedColor: t.accent, brightness: brightness);
+    final scheme = seeded.copyWith(
+      primary: t.accent,
+      onPrimary: t.onAccent,
+      primaryContainer: t.accentContainer,
+      onPrimaryContainer: t.onAccentContainer,
+      secondary: t.secondary,
+      onSecondary: t.onSecondary,
+      error: t.error,
+      surface: t.background,
+      onSurface: t.text,
+      surfaceContainerLowest: t.background,
+      surfaceContainerLow: t.surface,
+      surfaceContainer: t.surface,
+      surfaceContainerHigh: t.surface,
+      surfaceContainerHighest: t.card,
+      outline: t.muted,
+      outlineVariant: t.hairline,
+    );
+
+    final baseText = ThemeData(brightness: brightness).textTheme;
+    TextStyle? title(TextStyle? s) => s?.copyWith(
+          fontFamily: t.serifTitles ? 'ZhiYueSerif' : null,
+          fontWeight: t.serifTitles
+              ? FontWeight.w700
+              : (s.fontWeight ?? FontWeight.w600),
+          letterSpacing:
+              t.serifTitles ? (s.letterSpacing ?? 0) + 0.6 : s.letterSpacing,
+        );
+    final textTheme = baseText.copyWith(
+      displayLarge: title(baseText.displayLarge),
+      displayMedium: title(baseText.displayMedium),
+      displaySmall: title(baseText.displaySmall),
+      headlineLarge: title(baseText.headlineLarge),
+      headlineMedium: title(baseText.headlineMedium),
+      headlineSmall: title(baseText.headlineSmall),
+      titleLarge: title(baseText.titleLarge),
+      bodyLarge: baseText.bodyLarge?.copyWith(
+          fontFeatures: skin == AppSkin.graphite
+              ? const [FontFeature.tabularFigures()]
+              : null),
+    );
+
+    final radiusSmall = BorderRadius.circular(t.radiusSmall);
+    final radiusMedium = BorderRadius.circular(t.radiusMedium);
+    final radiusPanel = BorderRadius.circular(t.radiusPanel);
+
+    return ThemeData(
+      useMaterial3: true,
+      brightness: brightness,
+      colorScheme: scheme,
+      textTheme: textTheme,
+      visualDensity: VisualDensity.adaptivePlatformDensity,
+      appBarTheme: AppBarTheme(
+        backgroundColor: t.surface,
+        foregroundColor: t.text,
+        elevation: 0,
+        centerTitle: true,
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: t.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 8,
+        shape: RoundedRectangleBorder(
+            borderRadius: radiusPanel, side: BorderSide(color: t.hairline)),
+        textStyle: TextStyle(color: t.text, fontSize: 14),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: t.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        modalBackgroundColor: t.surface,
+        modalElevation: 0,
+        shape: RoundedRectangleBorder(
+            borderRadius:
+                BorderRadius.vertical(top: Radius.circular(t.radiusPanel))),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: t.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+            borderRadius: radiusPanel, side: BorderSide(color: t.hairline)),
+        titleTextStyle: title(baseText.titleLarge)?.copyWith(color: t.text),
+        contentTextStyle: TextStyle(color: t.text, fontSize: 14, height: 1.5),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: t.text,
+        contentTextStyle: TextStyle(color: t.background, fontSize: 13),
+        shape: RoundedRectangleBorder(borderRadius: radiusMedium),
+        insetPadding: const EdgeInsets.symmetric(
+            horizontal: Golden.s21, vertical: Golden.s13),
+      ),
+      dividerTheme:
+          DividerThemeData(color: t.hairline, thickness: 1, space: Golden.s21),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+            color: t.text.withValues(alpha: 0.94),
+            borderRadius: BorderRadius.circular(t.radiusSmall)),
+        textStyle: TextStyle(color: t.background, fontSize: 12),
+      ),
+      chipTheme: ChipThemeData(
+        shape: skin == AppSkin.warm
+            ? const StadiumBorder()
+            : RoundedRectangleBorder(borderRadius: radiusSmall),
+        side: skin == AppSkin.graphite
+            ? BorderSide(color: t.hairline)
+            : BorderSide.none,
+        backgroundColor: t.card,
+        selectedColor: t.accentContainer,
+        labelStyle: TextStyle(color: t.text, fontSize: 13),
+        secondaryLabelStyle:
+            TextStyle(color: t.onAccentContainer, fontSize: 13),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+        backgroundColor: t.accent,
+        foregroundColor: t.onAccent,
+        shape: skin == AppSkin.graphite
+            ? RoundedRectangleBorder(borderRadius: radiusMedium)
+            : const StadiumBorder(),
+      )),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+        foregroundColor: t.text,
+        side: BorderSide(color: t.hairline),
+        shape: const StadiumBorder(),
+      )),
+      textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+        foregroundColor: t.accent,
+        shape: RoundedRectangleBorder(borderRadius: radiusMedium),
+      )),
+      inputDecorationTheme: InputDecorationTheme(
+        isDense: true,
+        filled: skin == AppSkin.warm,
+        fillColor: skin == AppSkin.warm ? t.card : null,
+        hintStyle: TextStyle(color: t.muted, fontSize: 13),
+        border: skin == AppSkin.editorial
+            ? const UnderlineInputBorder(borderSide: BorderSide.none)
+            : OutlineInputBorder(
+                borderRadius: radiusMedium,
+                borderSide: BorderSide(color: t.hairline)),
+        enabledBorder: skin == AppSkin.editorial
+            ? UnderlineInputBorder(borderSide: BorderSide(color: t.hairline))
+            : OutlineInputBorder(
+                borderRadius: radiusMedium,
+                borderSide: BorderSide(color: t.hairline)),
+        focusedBorder: skin == AppSkin.editorial
+            ? UnderlineInputBorder(borderSide: BorderSide(color: t.accent))
+            : OutlineInputBorder(
+                borderRadius: radiusMedium,
+                borderSide: BorderSide(color: t.accent)),
+      ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: t.accent,
+        inactiveTrackColor: t.accent.withValues(alpha: 0.18),
+        thumbColor: t.accent,
+        overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+          style: ButtonStyle(
+        shape: WidgetStatePropertyAll(
+          skin == AppSkin.graphite
+              ? RoundedRectangleBorder(borderRadius: radiusMedium)
+              : const StadiumBorder(),
+        ),
+      )),
+      extensions: [spec, palette],
+    );
+  }
 
   /// Theme for the reader route under [theme] (FEATURES 8.11): scaffold
   /// background becomes the palette canvas, cards / placeholders take the
