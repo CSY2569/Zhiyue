@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/theme/layout_metrics.dart';
 import 'package:rbwa/core/widgets/app_overlay.dart';
 import 'package:rbwa/core/utils/clipboard.dart';
@@ -159,22 +160,33 @@ class _FloatingToolbarState extends ConsumerState<FloatingToolbar> {
         ));
   }
 
-  /// Panel-styled container shared by both layouts (18dp radius, overlay
-  /// fill, hairline border, soft shadow) so the bar matches the library's
-  /// floating panels and the AI result card.
+  /// Panel-styled container shared by both layouts (skin panel radius,
+  /// overlay fill, hairline border, panel shadow) so the bar matches the
+  /// library's floating panels and the AI result card.
   Widget _panel(BuildContext context, Widget child) {
+    final theme = Theme.of(context);
+    final spec = theme.extension<SkinSpec>();
+    final radius = BorderRadius.circular(
+      spec?.panelRadius ?? Golden.radiusPanel,
+    );
+    final shadow = spec?.panelShadow ?? Golden.panelShadow(theme.brightness);
     // `Material` (not DecoratedBox) so the inner InkWells have an ink
-    // surface; the visual language still comes from the panel decoration.
-    return Material(
+    // surface; the visual language (fill, border, radius, shadow) comes from
+    // the skin's panel tokens.
+    return Container(
       key: const Key('selection-toolbar-surface'),
-      color: appOverlayColor(context),
-      elevation: 0,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Golden.radiusPanel),
-        side: BorderSide(color: appOverlayBorder(context)),
+      decoration: BoxDecoration(
+        color: appOverlayColor(context),
+        borderRadius: radius,
+        border: Border.all(color: appOverlayBorder(context)),
+        boxShadow: shadow,
       ),
-      child: child,
+      child: Material(
+        type: MaterialType.transparency,
+        clipBehavior: Clip.antiAlias,
+        borderRadius: radius,
+        child: child,
+      ),
     );
   }
 
@@ -417,6 +429,10 @@ class _ToolButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final spec = theme.extension<SkinSpec>();
+    final radiusSmall = BorderRadius.circular(
+      spec?.radiusSmall ?? Golden.radiusSmall,
+    );
     final glyph = Icon(
       icon,
       size: 20,
@@ -427,14 +443,14 @@ class _ToolButton extends StatelessWidget {
         message: label,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(Golden.radiusSmall),
+          borderRadius: radiusSmall,
           child: Center(child: glyph),
         ),
       );
     }
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(Golden.radiusSmall),
+      borderRadius: radiusSmall,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
         child: Row(
