@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
 import 'package:rbwa/core/theme/app_skin.dart';
-import 'package:rbwa/core/theme/layout_metrics.dart';
 import 'package:rbwa/core/widgets/app_overlay.dart';
 import 'package:rbwa/features/annotation/annotation_icons.dart';
 import 'package:rbwa/features/annotation/providers/annotation_provider.dart';
@@ -94,9 +93,9 @@ class _NotePopupState extends ConsumerState<NotePopup> {
     final theme = Theme.of(context);
     final spec = theme.extension<SkinSpec>();
     final radius = BorderRadius.circular(
-      spec?.radiusMedium ?? Golden.radiusMedium,
+      spec?.radiusMedium ?? 13,
     );
-    final shadow = spec?.panelShadow ?? Golden.panelShadow(theme.brightness);
+    final shadow = spec?.panelShadow ?? const [];
 
     return Positioned(
       left: pos.dx,

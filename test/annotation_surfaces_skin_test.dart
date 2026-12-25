@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/theme/app_theme.dart';
-import 'package:rbwa/core/theme/layout_metrics.dart';
 import 'package:rbwa/core/theme/reading_theme.dart';
 import 'package:rbwa/features/annotation/models/selection.dart';
 import 'package:rbwa/features/annotation/providers/annotation_provider.dart';
@@ -178,7 +177,7 @@ void main() {
     }
 
     testWidgets(
-      'without a SkinSpec it falls back to the Golden panel tokens',
+      'without a SkinSpec it uses literal panel fallbacks',
       (tester) async {
         final theme = ThemeData();
         final container = ProviderContainer();
@@ -203,11 +202,10 @@ void main() {
           tester,
           const Key('selection-toolbar-surface'),
         );
-        expect(
-          decoration.borderRadius,
-          BorderRadius.circular(Golden.radiusPanel),
-        );
-        expect(decoration.boxShadow, Golden.panelShadow(theme.brightness));
+        expect(decoration.borderRadius, BorderRadius.circular(18));
+        // No SkinSpec means no panel shadow: the fallback is the neutral
+        // empty list, not the old Golden shadow.
+        expect(decoration.boxShadow, isEmpty);
         final inks = tester.widgetList<InkWell>(
           find.descendant(
             of: find.byKey(const Key('selection-toolbar-surface')),
@@ -216,10 +214,7 @@ void main() {
         );
         expect(inks, isNotEmpty);
         for (final ink in inks) {
-          expect(
-            ink.borderRadius,
-            BorderRadius.circular(Golden.radiusSmall),
-          );
+          expect(ink.borderRadius, BorderRadius.circular(8));
         }
         expect(tester.takeException(), isNull);
       },

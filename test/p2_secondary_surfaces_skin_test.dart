@@ -178,7 +178,7 @@ void main() {
           final repo = FakeTranslationRepo()..engineStatus = status;
           await _pumpEngineCard(tester, skin, repo);
 
-          final chip = find.byKey(const Key('engine-card'));
+          final chip = find.byKey(const Key('engine-status-chip'));
           expect(chip, findsOneWidget);
           final decoration =
               tester.widget<Container>(chip).decoration as BoxDecoration;

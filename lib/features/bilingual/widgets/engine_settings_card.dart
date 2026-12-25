@@ -91,7 +91,7 @@ class _StatusChip extends StatelessWidget {
       EngineStatusKind.notInstalled => ('未找到', Colors.grey),
     };
     return Container(
-      key: const Key('engine-card'),
+      key: const Key('engine-status-chip'),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),

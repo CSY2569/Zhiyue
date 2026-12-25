@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
 import 'package:rbwa/core/theme/app_skin.dart';
-import 'package:rbwa/core/theme/layout_metrics.dart';
 import 'package:rbwa/core/widgets/toolbar_icon_button.dart';
 import 'package:rbwa/features/annotation/providers/image_mark_provider.dart';
 import 'package:rbwa/features/annotation/widgets/highlight_layer.dart'
@@ -221,7 +220,7 @@ class _ColorDot extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(
-        spec?.radiusMedium ?? Golden.radiusMedium,
+        spec?.radiusMedium ?? 13,
       ),
       child: Container(
         width: 14,

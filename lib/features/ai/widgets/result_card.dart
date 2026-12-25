@@ -51,9 +51,9 @@ class ResultCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final spec = theme.extension<SkinSpec>();
     final radius = BorderRadius.circular(
-      spec?.panelRadius ?? Golden.radiusPanel,
+      spec?.panelRadius ?? 18,
     );
-    final shadow = spec?.panelShadow ?? Golden.panelShadow(theme.brightness);
+    final shadow = spec?.panelShadow ?? const [];
     final screen = MediaQuery.sizeOf(context);
     final persisted = ref.watch(panelLayoutProvider.select((p) => p.cardSize));
     final pos = ref.watch(aiProvider.select((s) => s.cardPos));

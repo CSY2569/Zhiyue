@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:rbwa/core/theme/app_skin.dart';
-import 'package:rbwa/core/theme/layout_metrics.dart';
 import 'package:rbwa/core/widgets/app_overlay.dart';
 import 'package:rbwa/features/annotation/models/selection.dart'
     show SelectionSource;
@@ -71,7 +70,7 @@ class _NoteComposerState extends ConsumerState<NoteComposer> {
     final theme = Theme.of(context);
     final screen = MediaQuery.sizeOf(context);
     final spec = theme.extension<SkinSpec>();
-    final shadow = spec?.panelShadow ?? Golden.panelShadow(theme.brightness);
+    final shadow = spec?.panelShadow ?? const [];
     // Touch: dock at the bottom so the on-screen keyboard pushes the composer
     // up instead of hiding it (the floating position is clipped by the
     // viewport once the keyboard opens).
@@ -79,7 +78,7 @@ class _NoteComposerState extends ConsumerState<NoteComposer> {
 
     if (mobile) {
       final radius = BorderRadius.circular(
-        spec?.panelRadius ?? Golden.radiusPanel,
+        spec?.panelRadius ?? 18,
       );
       return Positioned(
         left: 8,
@@ -112,7 +111,7 @@ class _NoteComposerState extends ConsumerState<NoteComposer> {
     }
 
     final radius = BorderRadius.circular(
-      spec?.radiusMedium ?? Golden.radiusMedium,
+      spec?.radiusMedium ?? 13,
     );
     return Positioned(
       left: pos.dx,

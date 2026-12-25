@@ -97,18 +97,22 @@ enum SkinButtonStyle { outlinePill, solidRounded, solidPill }
 
 class SkinSpec extends ThemeExtension<SkinSpec> {
   final AppSkin skin;
+  final Brightness brightness;
   final SkinSearchStyle searchStyle;
   final SkinFilterStyle filterStyle;
   final SkinRailStyle railStyle;
   final SkinBookTileStyle bookTileStyle;
   final SkinButtonStyle buttonStyle;
-  final Color accent, onAccent, mutedText, hairline, overlayColor, overlayBorder, cardColor;
-  final double panelRadius, cardRadius, radiusSmall;
+  final Color accent, onAccent, mutedText, hairline, cardColor;
+  final double panelRadius, cardRadius, radiusMedium, radiusSmall;
   final List<BoxShadow> panelShadow, coverShadow;
   final bool serifTitles;
-  // copyWith / lerp
+  // copyWith / lerp / == / hashCode
 }
 ```
+
+浮层的底色与描边不放进 `SkinSpec`：`appOverlayColor(context)`（`colorScheme.surfaceContainerLow`）
+/ `appOverlayBorder(context)`（`outlineVariant` 的 60% 透明度）是唯一入口。
 
 | 组件 | A | B | C |
 |---|---|---|---|
@@ -119,11 +123,22 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
 | 导入按钮 | 描边药丸 | 实心圆角 6 | 实心药丸 |
 | 标题栏（`app_title_bar`） | 纸色底 + 底部发丝线 | 石墨底 + 底部描边 | 奶油底（无底线） |
 
-P2 起 `SkinSpec`/`SkinColors` 按值相等。
+P2 起 `SkinSpec`/`SkinColors` 按值相等（阴影列表用 `listEquals`）；`SkinSpec.radiusSmall` 与
+`SkinColors.radiusSmall` 同值（A 2 / B 4 / C 10），P2 组件统一通过 `spec.radiusSmall` 消费。
 
 P1 组件读取方式：`final spec = Theme.of(context).extension<SkinSpec>()!;` 按字段分支。
 所有颜色/字体/圆角优先走 `Theme.of(context)` 的 scheme / textTheme / component themes，
 `SkinSpec` 只承载 Material ThemeData 表达不了的差异（结构款式、面板阴影、特定色）。
+
+**P2 应用规则**（阅读器 + AI + 双语/搜索/截图）：
+
+| 元素 | 规则 |
+|---|---|
+| 阅读器工具条 / 覆盖面板 / 侧栏 | 工具条底色 `surface`（与标题栏一致），A/B 底部 `spec.hairline`，C 无底线；侧栏底色 `surfaceContainerLow`，分隔线 `spec.hairline`；缩略图与页面占位圆角 `spec.radiusSmall`，标注条目/按钮圆角 `spec.radiusMedium` |
+| 浮层（选区工具条、批注弹窗/输入框、AI 结果卡） | 底色/描边只走 `appOverlayColor` / `appOverlayBorder`；圆角 `spec.panelRadius`（工具条、结果卡）或 `spec.radiusMedium`（批注弹窗/输入框）；阴影 `spec.panelShadow`；不再引用 `Golden.radius*` / `Golden.panelShadow`，裸 `ThemeData` 回退字面量 18/13/8 与空阴影 |
+| AI 气泡 / 输入框 / 结果卡 | 气泡圆角 `spec.radiusMedium`、气泡内图片 `spec.radiusSmall`；输入框边框交给 `inputDecorationTheme`（A 下划线 / B 方框 / C 胶囊）；结果卡标题按 `spec.serifTitles` 决定是否用 `ZhiYueSerif` |
+| 对照栏 / 搜索 / 截图 / 引擎卡 | 对照栏与搜索页不新增结构枚举，颜色与输入样式随主题；截图预览卡圆角 `spec.radiusMedium`，遮罩与对比环固定语义色；引擎状态 chip 圆角 `spec.radiusMedium`，状态语义色固定 |
+| 语义色 | 选区/高亮/低置信/截图遮罩/标注用户色固定，不随皮肤变化 |
 
 ## 5. 设置页与切换语义
 

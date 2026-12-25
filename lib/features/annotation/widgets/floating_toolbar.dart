@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
 import 'package:rbwa/core/theme/app_skin.dart';
-import 'package:rbwa/core/theme/layout_metrics.dart';
 import 'package:rbwa/core/widgets/app_overlay.dart';
 import 'package:rbwa/core/utils/clipboard.dart';
 import 'package:rbwa/features/ai/providers/ai_provider.dart';
@@ -167,9 +166,9 @@ class _FloatingToolbarState extends ConsumerState<FloatingToolbar> {
     final theme = Theme.of(context);
     final spec = theme.extension<SkinSpec>();
     final radius = BorderRadius.circular(
-      spec?.panelRadius ?? Golden.radiusPanel,
+      spec?.panelRadius ?? 18,
     );
-    final shadow = spec?.panelShadow ?? Golden.panelShadow(theme.brightness);
+    final shadow = spec?.panelShadow ?? const [];
     // `Material` (not DecoratedBox) so the inner InkWells have an ink
     // surface; the visual language (fill, border, radius, shadow) comes from
     // the skin's panel tokens.
@@ -431,7 +430,7 @@ class _ToolButton extends StatelessWidget {
     final theme = Theme.of(context);
     final spec = theme.extension<SkinSpec>();
     final radiusSmall = BorderRadius.circular(
-      spec?.radiusSmall ?? Golden.radiusSmall,
+      spec?.radiusSmall ?? 8,
     );
     final glyph = Icon(
       icon,

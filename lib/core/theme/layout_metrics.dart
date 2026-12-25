@@ -103,6 +103,11 @@ abstract final class Golden {
 
   /// Corner radii on the phi ladder: 8 / 13 / 18.
   ///
+  /// Legacy: new components should read `SkinSpec.radiusSmall` /
+  /// `radiusMedium` / `panelRadius` instead of these constants. They remain
+  /// only for P3 legacy consumers (dialogs, sheets, menus via
+  /// `app_overlay.dart`) and for geometry/layout math.
+  ///
   /// [radiusPanel] is the floating-panel / overlay radius: dialogs, bottom
   /// sheets and menus all use it so popups read as the same material as the
   /// library's two panels.
@@ -111,6 +116,9 @@ abstract final class Golden {
   static const double radiusPanel = 18;
 
   /// Soft shadow shared by every raised surface (panels, dialogs, sheets).
+  ///
+  /// Legacy: new components should read `SkinSpec.panelShadow`; this helper
+  /// remains for P3 legacy consumers such as `app_overlay.dart`.
   static List<BoxShadow> panelShadow(Brightness brightness) => [
         BoxShadow(
           color: Colors.black.withValues(
