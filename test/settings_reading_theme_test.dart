@@ -13,7 +13,7 @@ import 'helpers/fake_settings.dart';
 import 'helpers/fake_translation_repo.dart';
 
 void main() {
-  testWidgets('阅读主题 row persists the selection', (tester) async {
+  testWidgets('页面配色 row persists the selection', (tester) async {
     tester.view.physicalSize = const Size(900, 1400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -36,7 +36,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('主题'), findsOneWidget);
+    expect(find.text('页面配色'), findsOneWidget);
     expect(find.text('主题模式'), findsNothing,
         reason: 'the old light/dark row was merged into the theme picker');
     await tester.tap(find.text('羊皮纸'));
