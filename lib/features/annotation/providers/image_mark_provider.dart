@@ -138,18 +138,6 @@ class ImageMarkNotifier extends AsyncNotifier<List<ImageMark>> {
   bool get canUndo => _undo.isNotEmpty;
   bool get canRedo => _redo.isNotEmpty;
 
-  /// In-memory geometry update during a drag (live preview, FEATURES 5.1-5.3:
-  /// marks are selectable and movable). The caller persists via [update]
-  /// when the gesture ends.
-  void applyLocalDrag(int id, double x, double y, {double? w, double? h}) {
-    final current = state.valueOrNull;
-    if (current == null) return;
-    state = AsyncValue.data([
-      for (final m in current)
-        if (m.id == id) m.copyWith(x: x, y: y, w: w, h: h) else m,
-    ]);
-  }
-
   /// Create a mark (FEATURES 5.1-5.4): persists, then reloads the list.
   Future<bool> create(ImageMark mark) async {
     final bookId = _bookId;

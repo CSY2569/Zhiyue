@@ -523,8 +523,13 @@ class _SelectionLayerState extends ConsumerState<SelectionLayer> {
 
   @override
   Widget build(BuildContext context) {
-    // Preview only the selection belonging to this page.
-    final selection = ref.watch(selectionProvider.select((s) => s.selection));
+    // Preview only the selection belonging to this page. Filtering inside
+    // the selector keeps other pages' selection drags from rebuilding this
+    // layer: anything not owned here selects to null (a stable reference).
+    final mine = ref.watch(selectionProvider.select((s) {
+      final sel = s.selection;
+      return _owns(sel) ? sel : null;
+    }));
     // Ensure line layouts are built when boxes arrive (post-frame, because
     // findRenderObject needs the layer to be laid out).
     final boxes = _boxes;
@@ -533,7 +538,6 @@ class _SelectionLayerState extends ConsumerState<SelectionLayer> {
         if (mounted) _ensureLineLayouts(boxes);
       });
     }
-    final mine = _owns(selection) ? selection : null;
     final color = Theme.of(context).colorScheme.primary;
 
     final handles = widget.longPressSelect && mine != null

@@ -220,6 +220,20 @@ class _ImageMarkLayerState extends ConsumerState<ImageMarkLayer> {
   ImageMark? _dragBefore; // mark snapshot before the drag (undo)
   _Corner? _scaleCorner;
 
+  /// In-progress move/resize of a persisted mark (select tool). Kept local
+  /// so a drag rebuilds only this layer; persisted on pan end via updateMark
+  /// (the undo snapshot stays [_dragBefore]).
+  ({double x, double y, double? w, double? h})? _dragGeometry;
+
+  /// Bumped on every [_brush] mutation. The painter reads the live list by
+  /// reference (no per-build copy), so list identity cannot signal repaints.
+  int _brushVersion = 0;
+
+  /// Last filtered mark list returned by the page selector; returning the
+  /// same instance while the content is unchanged keeps other pages' mark
+  /// changes from rebuilding this layer.
+  List<ImageMark>? _lastPageMarks;
+
   /// Loaded stamp images (absolute file path -> decoded image).
   final Map<String, ui.Image> _stampCache = {};
 
@@ -248,20 +262,42 @@ class _ImageMarkLayerState extends ConsumerState<ImageMarkLayer> {
   Widget build(BuildContext context) {
     final toolState = ref.watch(markToolProvider);
     final tool = toolState.tool;
-    final marks = ref.watch(imageMarkProvider).valueOrNull ?? const [];
     final visible = ref.watch(markVisibilityProvider);
-    final pageMarks = [
-      for (final m in marks)
-        if (m.page == widget.page && visible.contains(m.kind)) m,
-    ];
+    // Per-page select with a memoized reference: mark changes on other pages
+    // (or a refetch with identical content) must not rebuild this layer.
+    final pageMarks = ref.watch(imageMarkProvider.select((a) {
+      final list = a.valueOrNull;
+      if (list == null) return const <ImageMark>[];
+      final filtered = [
+        for (final m in list)
+          if (m.page == widget.page && visible.contains(m.kind)) m,
+      ];
+      final cached = _lastPageMarks;
+      if (cached != null && _marksEqual(cached, filtered)) return cached;
+      _lastPageMarks = filtered;
+      return filtered;
+    }));
 
     // Kick off async stamp image loads (repaints when each lands).
-    for (final m in marks) {
+    for (final m in pageMarks) {
       final file = m.stampFile;
       if (m.kind == ImageMarkKind.stamp && file != null) {
         _stampImage(file);
       }
     }
+
+    // Paint the in-progress drag on top of the persisted marks; the provider
+    // is only written when the gesture ends (see _applyDrag / _onPanEnd).
+    final drag = _dragGeometry;
+    final selectedId = _selectedId;
+    final paintedMarks = drag == null || selectedId == null
+        ? pageMarks
+        : [
+            for (final m in pageMarks)
+              if (m.id == selectedId)
+                m.copyWith(x: drag.x, y: drag.y, w: drag.w, h: drag.h)
+              else m,
+          ];
 
     return LayoutBuilder(builder: (context, constraints) {
       final size = constraints.biggest;
@@ -290,8 +326,9 @@ class _ImageMarkLayerState extends ConsumerState<ImageMarkLayer> {
           child: CustomPaint(
             size: size,
             painter: _MarkPainter(
-              marks: pageMarks,
-              brush: List.of(_brush),
+              marks: paintedMarks,
+              brush: _brush,
+              brushVersion: _brushVersion,
               shapeStart: _shapeStart,
               shapeCurrent: _shapeCurrent,
               tool: tool,
@@ -331,6 +368,7 @@ class _ImageMarkLayerState extends ConsumerState<ImageMarkLayer> {
         setState(() {
           _scaleCorner = corner;
           _dragBefore = selected;
+          _dragGeometry = null;
         });
         return;
       }
@@ -340,6 +378,7 @@ class _ImageMarkLayerState extends ConsumerState<ImageMarkLayer> {
       _selectedId = hit?.id;
       _dragBefore = hit;
       _scaleCorner = null;
+      _dragGeometry = null;
     });
   }
 
@@ -355,6 +394,7 @@ class _ImageMarkLayerState extends ConsumerState<ImageMarkLayer> {
           _brush
             ..clear()
             ..add(down ?? p);
+          _brushVersion++;
         });
       case MarkTool.shape:
         setState(() {
@@ -390,7 +430,10 @@ class _ImageMarkLayerState extends ConsumerState<ImageMarkLayer> {
     final p = _toNorm(local, size);
     switch (toolState.tool) {
       case MarkTool.brush:
-        setState(() => _brush.add(p));
+        setState(() {
+          _brush.add(p);
+          _brushVersion++;
+        });
       case MarkTool.shape:
         setState(() => _shapeCurrent = p);
       case MarkTool.select:
@@ -439,7 +482,10 @@ class _ImageMarkLayerState extends ConsumerState<ImageMarkLayer> {
     switch (toolState.tool) {
       case MarkTool.brush:
         final points = List<Offset>.of(_brush);
-        setState(() => _brush.clear());
+        setState(() {
+          _brush.clear();
+          _brushVersion++;
+        });
         if (points.length < 3) return;
         final bounds = _boundsOf(points);
         await _createMark(ImageMark(
@@ -473,15 +519,28 @@ class _ImageMarkLayerState extends ConsumerState<ImageMarkLayer> {
           style: _styleOf(toolState).toJson(),
         ));
       case MarkTool.select:
-        // Persist the drag (moves were applied in-memory via _applyDrag).
-        final moved =
+        // Persist the drag (moves were kept local via _dragGeometry).
+        final base =
             _pageMarks.where((m) => m.id == _selectedId).firstOrNull;
-        if (moved != null) {
+        final drag = _dragGeometry;
+        if (base != null) {
+          final moved = drag == null
+              ? base
+              : base.copyWith(x: drag.x, y: drag.y, w: drag.w, h: drag.h);
           await ref
               .read(imageMarkProvider.notifier)
               .updateMark(moved, before: _dragBefore);
+          // Wait for the refetch before dropping the local override, so the
+          // mark never snaps back to its pre-drag position for a frame.
+          try {
+            await ref.read(imageMarkProvider.future);
+          } catch (_) {
+            // Refetch failed; the provider surfaces the error state itself.
+          }
         }
+        if (!mounted) return;
         setState(() {
+          _dragGeometry = null;
           _moveStart = null;
           _markStartPos = null;
           _scaleStartW = null;
@@ -602,15 +661,10 @@ class _ImageMarkLayerState extends ConsumerState<ImageMarkLayer> {
     final marks = _pageMarks;
     final idx = marks.indexWhere((m) => m.id == id);
     if (idx < 0) return;
-    // Persisted marks live in the provider; we mutate the provider state
-    // copy directly so the paint stays in sync during the drag.
-    ref.read(imageMarkProvider.notifier).applyLocalDrag(
-          id,
-          center.dx,
-          center.dy,
-          w: w,
-          h: h,
-        );
+    // Local-only: writing the provider on every move would rebuild every
+    // page's mark layer. The caller wraps this in setState; _onPanEnd
+    // persists the final geometry.
+    _dragGeometry = (x: center.dx, y: center.dy, w: w, h: h);
   }
 
   ImageMarkStyle _styleOf(MarkToolState toolState) => ImageMarkStyle(
@@ -679,6 +733,7 @@ class _MarkPainter extends CustomPainter {
   _MarkPainter({
     required this.marks,
     required this.brush,
+    required this.brushVersion,
     required this.shapeStart,
     required this.shapeCurrent,
     required this.tool,
@@ -692,7 +747,10 @@ class _MarkPainter extends CustomPainter {
   });
 
   final List<ImageMark> marks;
+
+  /// Live brush list, read-only here; [brushVersion] signals mutations.
   final List<Offset> brush;
+  final int brushVersion;
   final Offset? shapeStart;
   final Offset? shapeCurrent;
   final MarkTool? tool;
@@ -760,8 +818,8 @@ class _MarkPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_MarkPainter old) =>
-      old.marks != marks ||
-      old.brush != brush ||
+      !_marksEqual(old.marks, marks) ||
+      old.brushVersion != brushVersion ||
       old.shapeStart != shapeStart ||
       old.shapeCurrent != shapeCurrent ||
       old.tool != tool ||
@@ -771,4 +829,31 @@ class _MarkPainter extends CustomPainter {
       old.previewColor != previewColor ||
       old.previewStrokeWidth != previewStrokeWidth ||
       old.previewFill != previewFill;
+}
+
+/// Content equality for two mark lists. [ImageMark] has no value equality
+/// and a refetch produces all-new instances, so compare field by field;
+/// both the page selector's memoized reference and shouldRepaint rely on
+/// this instead of list identity.
+bool _marksEqual(List<ImageMark> a, List<ImageMark> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    final x = a[i];
+    final y = b[i];
+    if (identical(x, y)) continue;
+    if (x.id != y.id ||
+        x.page != y.page ||
+        x.kind != y.kind ||
+        x.x != y.x ||
+        x.y != y.y ||
+        x.w != y.w ||
+        x.h != y.h ||
+        x.rotation != y.rotation ||
+        x.payload != y.payload ||
+        x.style != y.style) {
+      return false;
+    }
+  }
+  return true;
 }

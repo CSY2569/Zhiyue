@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
@@ -878,6 +879,12 @@ class _PageItemState extends ConsumerState<_PageItem> {
   double? _lastReportedHeight;
   double? _lastReportedWidth;
 
+  /// Last filtered annotation list returned by the page selector. Riverpod
+  /// compares selected values with ==, and a freshly filtered List is never
+  /// equal to the previous one -- without this cache every annotation CRUD
+  /// rebuilds every cached page item.
+  List<TextAnnotation>? _lastPageAnns;
+
   /// The zoom actually used to render `_image` (quantized to a cache tier).
   /// Used to recover the page's physical size; kept with the image so a stale
   /// bitmap (while a new tier loads) is measured with its own render zoom
@@ -1036,11 +1043,18 @@ class _PageItemState extends ConsumerState<_PageItem> {
       // Only marks made on the ORIGINAL page: marks from the 对照 view's
       // translated pane carry the same page number but live at different
       // positions (v9 `source`).
-      return list
+      final filtered = list
           .where((x) =>
               x.page == widget.page &&
               AnnotationPane.fromSource(x.source) == AnnotationPane.original)
           .toList(growable: false);
+      // Keep the previous instance when the content is unchanged: a refetch
+      // produces all-new model instances, and returning a fresh List would
+      // rebuild this page item on every annotation CRUD anywhere in the book.
+      final cached = _lastPageAnns;
+      if (cached != null && _pageAnnsEqual(cached, filtered)) return cached;
+      _lastPageAnns = filtered;
+      return filtered;
     }));
 
     return Container(
@@ -1149,4 +1163,32 @@ class _PagePlaceholder extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Content equality for two page-annotation lists. The FRB-generated
+/// [TextAnnotation.operator==] compares the `rects` list by identity, so a
+/// refetch (all-new instances) never compares equal with plain listEquals;
+/// compare the rects by value (NormRect has value equality).
+bool _pageAnnsEqual(List<TextAnnotation> a, List<TextAnnotation> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    final x = a[i];
+    final y = b[i];
+    if (identical(x, y)) continue;
+    if (x.id != y.id ||
+        x.bookId != y.bookId ||
+        x.page != y.page ||
+        x.kind != y.kind ||
+        x.source != y.source ||
+        x.text != y.text ||
+        x.content != y.content ||
+        x.color != y.color ||
+        x.createdAt != y.createdAt ||
+        x.updatedAt != y.updatedAt ||
+        !listEquals(x.rects, y.rects)) {
+      return false;
+    }
+  }
+  return true;
 }

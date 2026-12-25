@@ -75,12 +75,19 @@ class _FloatingToolbarState extends ConsumerState<FloatingToolbar> {
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(selectionProvider);
-    final sel = state.selection;
-    final anchor = state.toolbarAnchor;
-    if (sel == null || anchor == null || state.composerPos != null) {
-      return const SizedBox.shrink();
-    }
+    // Select only what the bar renders, and select to null while hidden:
+    // selection drags clear the anchor on every move, so watching the whole
+    // state rebuilt the (hidden) bar on every pointer move. The record
+    // compares by value -- the bar rebuilds only when the selection, anchor
+    // or dragged position actually changes.
+    final visible = ref.watch(selectionProvider.select((s) {
+      final sel = s.selection;
+      final anchor = s.toolbarAnchor;
+      if (sel == null || anchor == null || s.composerPos != null) return null;
+      return (sel, anchor, s.toolbarPos);
+    }));
+    if (visible == null) return const SizedBox.shrink();
+    final (sel, anchor, toolbarPos) = visible;
 
     // "Compact" is about how much width the bar has, not just the platform:
     // a half-width tablet split still cannot fit eight labelled buttons.
@@ -112,7 +119,7 @@ class _FloatingToolbarState extends ConsumerState<FloatingToolbar> {
           delegate: _ToolbarLayout(
             anchor: anchor,
             screen: screen,
-            pos: state.toolbarPos,
+            pos: toolbarPos,
           ),
           // `CustomSingleChildLayout` hands the child LOOSE constraints, so a
           // Row/Column here would size to infinity. IntrinsicWidth makes the
