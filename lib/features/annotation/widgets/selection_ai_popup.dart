@@ -5,10 +5,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/layout_metrics.dart';
+import 'package:rbwa/core/widgets/app_overlay.dart';
 import 'package:rbwa/features/ai/providers/ai_provider.dart';
 import 'package:rbwa/features/annotation/providers/select_ai_popup_provider.dart';
 import 'package:rbwa/features/annotation/providers/selection_provider.dart';
 import 'package:rbwa/src/rust/models/ai.dart' show AiActionType;
+
+/// Conservative heights used to decide whether the card has a clear band:
+/// the desktop mark toolbar is one row (~44 + gaps), the card is one row of
+/// compact buttons. Overestimates only suppress the card a few pixels early.
+const double _kToolbarBand = 56;
+const double _kCardHeight = 56;
 
 /// Compact translate/explain card shown shortly after a selection commits
 /// (ROADMAP T10, opt-in via 设置 → 阅读器). Mounts beside the mark toolbar
@@ -25,14 +33,29 @@ class SelectionAiPopup extends ConsumerWidget {
     final popup = ref.watch(selectAiPopupProvider);
     final anchor = popup.anchor;
     if (!popup.visible || anchor == null) return const SizedBox.shrink();
-    final theme = Theme.of(context);
     return LayoutBuilder(builder: (context, constraints) {
       final screen = Size(constraints.maxWidth, constraints.maxHeight);
+      // The mark toolbar prefers the band ABOVE the selection and flips
+      // BELOW it near the top edge; this card lives BELOW the selection.
+      // Showing it whenever those bands intersect covered the toolbar (the
+      // spec's "never obscure the toolbar" acceptance). So only show when
+      // the toolbar has room above AND the card fits below -- near either
+      // edge the card yields to the toolbar, whose own translate/explain
+      // buttons are the same accelerator.
+      final toolbarAbove = anchor.top - 8 - _kToolbarBand >= 8;
+      final fitsBelow = anchor.bottom + 8 + _kCardHeight <= screen.height - 12;
+      if (!toolbarAbove || !fitsBelow) return const SizedBox.shrink();
       final card = Material(
-        color: theme.colorScheme.surfaceContainerHigh,
-        elevation: 4,
-        shadowColor: Colors.black26,
-        borderRadius: BorderRadius.circular(12),
+        // Same panel visual language as the mark toolbar and result card
+        // (overlay fill, hairline border, 18dp radius): the two live side
+        // by side right after a selection.
+        color: appOverlayColor(context),
+        elevation: 0,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Golden.radiusPanel),
+          side: BorderSide(color: appOverlayBorder(context)),
+        ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
           child: Row(
@@ -107,9 +130,9 @@ class _PopupButton extends StatelessWidget {
   }
 }
 
-/// Below the selection's last line, clamped into the viewport; flips above
-/// when there is no room below (the toolbar owns the space above, so the
-/// flip only happens at the very bottom edge).
+/// Below the selection's last line, clamped into the viewport. The caller
+/// already guarantees there is room below and that the toolbar sits above
+/// (see the visibility gate in [SelectionAiPopup.build]).
 class _PopupLayout extends SingleChildLayoutDelegate {
   _PopupLayout({required this.anchor, required this.screen});
 
@@ -128,9 +151,6 @@ class _PopupLayout extends SingleChildLayoutDelegate {
     dx = dx.clamp(
         margin, math.max(margin, screen.width - childSize.width - margin));
     var dy = anchor.bottom + gap;
-    if (dy + childSize.height > screen.height - margin) {
-      dy = anchor.top - gap - childSize.height;
-    }
     dy = dy.clamp(
         margin, math.max(margin, screen.height - childSize.height - margin));
     return Offset(dx, dy);

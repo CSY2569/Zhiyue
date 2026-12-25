@@ -34,7 +34,7 @@
 
 ### 3.1 设置开关
 
-- 新 provider `selectAiPopupEnabledProvider`（Notifier<bool>），KV 键 `reader.select_ai_popup`，
+- 新 provider `selectAiPopupEnabledProvider`（Notifier<bool>），KV 键 `select_ai_popup`，
   默认 `false`；`set(v)` 立即持久化（loadSetting/persistSetting，与 outlineExpandAll 同构）。
 - 设置页「阅读器」分区新增 `SettingsSwitchRow`：
   - 标题：划词即弹 AI
@@ -69,7 +69,10 @@
 
 - 只 watch `selectAiPopupProvider`；不可见时 `SizedBox.shrink`。
 - 定位：锚点下方 8px；水平居中于锚点并 clamp 进视口（左右留 12px）；
-  下方放不下（超出视口底边）则翻到锚点上方。布局用 `CustomSingleChildLayout`（与工具条同模式）。
+  **不遮挡工具条优先于翻转**（终审修正）：工具条默认在选区上方、贴顶时会翻到选区下方；卡片只在
+  「工具条能在上方安放（保守估计 56dp 带 + 8dp 间隙）」且「卡片下方放得下（保守 56dp）」时显示，
+  否则隐藏让位（工具条自带翻译/解释按钮，功能不缺失）。布局用 `CustomSingleChildLayout`（与工具条同模式）。
+  卡片面板样式与工具条/结果卡片一致（appOverlayColor + 发丝边框 + 18dp 圆角）。
 - 外观：紧凑单行卡片，「翻译」「解释」按钮 + 关闭（×）；沿用工具条的卡片装饰风格
   （圆角/阴影/配色取 Theme，与 floating_toolbar 一致）。
 - 行为：
@@ -98,7 +101,7 @@
 | 笔记/便签打开 | 隐藏卡片并取消计时（避免浮层打架） |
 | AI 动作发起后 | 选区清除 → 卡片自动消失 |
 | 开关运行中被关闭 | 立即隐藏 |
-| 视口边缘 | clamp + 上下翻转 |
+| 视口边缘 | 贴顶/贴底时让位隐藏（不遮挡工具条）；中部 clamp 进视口 |
 | 触摸平台 | 恒不触发（Q5） |
 | 页面销毁 | Timer 随 onDispose 取消 |
 | startAction 失败 | 沿用现有错误路径（结果卡片显示错误），卡片不额外处理 |
@@ -131,7 +134,7 @@ Rust：无改动。门禁：`cargo test` / `flutter analyze` / `flutter test` �
 - [ ] 点 × → 卡片消失，工具条与选区仍在。
 - [ ] 拖拽调整选区过程中卡片不闪现；重新确认后重新弹出。
 - [ ] 打开笔记/便签时卡片让位。
-- [ ] 屏幕边缘选区：卡片收进视口或翻到上方。
+- [ ] 屏幕边缘选区（贴顶/贴底）：卡片让位隐藏，工具条不被遮挡；中部选区卡片显示在下方。
 - [ ] AI 配置回归：设置页保存后 ai_config 原样读回（字段不丢）。
 
 ## 7. 提交

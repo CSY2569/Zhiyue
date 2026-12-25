@@ -7,6 +7,7 @@ import 'package:rbwa/data/repositories/ai_repository.dart';
 import 'package:rbwa/features/annotation/models/selection.dart';
 import 'package:rbwa/features/annotation/providers/select_ai_popup_provider.dart';
 import 'package:rbwa/features/annotation/providers/selection_provider.dart';
+import 'package:rbwa/features/annotation/widgets/floating_toolbar.dart';
 import 'package:rbwa/features/annotation/widgets/selection_ai_popup.dart';
 import 'package:rbwa/features/reader/providers/select_ai_popup_settings.dart';
 import 'package:rbwa/features/settings/widgets/reader_section.dart';
@@ -344,20 +345,66 @@ void main() {
       expect(find.text('翻译'), findsNothing);
     });
 
-    testWidgets('flips above when below does not fit', (tester) async {
+    testWidgets('hidden when below does not fit (bottom edge)', (tester) async {
       final (c, _) = await boot(tester);
-      // 测试视口 800x600：锚点贴底，下方放不下 → 翻到上方。
+      // 测试视口 800x600：锚点贴底，下方放不下 → 隐藏（工具条自带翻译/解释）。
       c.read(selectionProvider.notifier).commitSelection(
           sel(), const Rect.fromLTWH(300, 540, 200, 16),
           belowAnchor: const Rect.fromLTWH(300, 560, 200, 16));
       await tester.pump(const Duration(milliseconds: 300));
-      // .first: DFS 首个 Material 即卡片外层（按钮内部 Material 在更深处）。
-      final card = find
+      expect(find.text('翻译'), findsNothing);
+    });
+
+    testWidgets('hidden near the top edge (toolbar flips below)', (tester) async {
+      final (c, _) = await boot(tester);
+      // 视口顶部：工具条无处放上方会翻到选区下方，卡片让位隐藏。
+      c.read(selectionProvider.notifier).commitSelection(
+          sel(), const Rect.fromLTWH(300, 10, 200, 16),
+          belowAnchor: const Rect.fromLTWH(300, 10, 200, 16));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('翻译'), findsNothing);
+    });
+
+    testWidgets('mounted with the toolbar: no overlap in the normal case',
+        (tester) async {
+      PlatformHost.install(const _MouseHost());
+      final container = ProviderContainer(overrides: [
+        settingsRepositoryProvider
+            .overrideWithValue(FakeSettings({'select_ai_popup': 'true'})),
+        aiRepositoryProvider.overrideWithValue(FakeAiRepo()),
+      ]);
+      addTearDown(container.dispose);
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: Stack(children: [
+              FloatingToolbar(bookId: 1, bookTitle: '测试书'),
+              SelectionAiPopup(bookId: 1, bookTitle: '测试书'),
+            ]),
+          ),
+        ),
+      ));
+      await tester.pump();
+      container.read(selectAiPopupProvider);
+      container.read(selectionProvider.notifier).commitSelection(
+          sel(), const Rect.fromLTWH(300, 200, 200, 16),
+          belowAnchor: const Rect.fromLTWH(300, 220, 200, 16));
+      await tester.pump(const Duration(milliseconds: 300));
+      // 「翻译」也存在于工具条，需限定在弹窗范围内查找。
+      expect(
+          find.descendant(
+              of: find.byType(SelectionAiPopup), matching: find.text('翻译')),
+          findsOneWidget);
+      final toolbar = tester.getRect(
+          find.byKey(const Key('selection-toolbar-surface')));
+      final card = tester.getRect(find
           .descendant(
               of: find.byType(SelectionAiPopup),
               matching: find.byType(Material))
-          .first;
-      expect(tester.getTopLeft(card).dy, lessThan(560));
+          .first);
+      expect(card.top, greaterThanOrEqualTo(toolbar.bottom),
+          reason: 'the card must stay clear of the mark toolbar');
     });
   });
 }
