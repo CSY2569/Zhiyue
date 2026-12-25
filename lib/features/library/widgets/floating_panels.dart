@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
+import 'package:rbwa/core/theme/layout_metrics.dart';
+
 /// The app's floating-panel shell.
 ///
 /// The reference design is not an edge-to-edge window: two rounded panels
@@ -18,7 +21,7 @@ class FloatingPanels extends StatelessWidget {
     required this.content,
     this.sideWidth = 224,
     this.gap = 8,
-    this.radius = 18,
+    this.radius,
     this.phone = false,
   });
 
@@ -33,38 +36,41 @@ class FloatingPanels extends StatelessWidget {
   /// Gutter between / around the panels.
   final double gap;
 
-  /// Panel corner radius.
-  final double radius;
+  /// Panel corner radius; null falls back to the skin's panel radius.
+  final double? radius;
 
   final bool phone;
 
   @override
   Widget build(BuildContext context) {
+    final spec = Theme.of(context).extension<SkinSpec>();
+    final panelRadius = radius ?? spec?.panelRadius ?? Golden.radiusPanel;
+    final shadow =
+        phone ? const <BoxShadow>[] : (spec?.panelShadow ?? const <BoxShadow>[]);
+    Widget panel(Widget child, double r) {
+      final corners = BorderRadius.circular(r);
+      return DecoratedBox(
+        decoration: BoxDecoration(borderRadius: corners, boxShadow: shadow),
+        child: ClipRRect(borderRadius: corners, child: child),
+      );
+    }
+
     return ColoredBox(
       color: background,
       child: SafeArea(
         child: Padding(
           padding: EdgeInsets.all(phone ? 0 : gap),
           child: side == null
-              ? ClipRRect(
-                  borderRadius: BorderRadius.circular(phone ? 0 : radius),
-                  child: content,
-                )
+              ? panel(content, phone ? 0 : panelRadius)
               : Row(
                   children: [
                     SizedBox(
                       width: sideWidth,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(radius),
-                        child: side,
-                      ),
+                      child: panel(side!, panelRadius),
                     ),
                     SizedBox(width: gap),
                     Expanded(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(radius),
-                        child: content,
-                      ),
+                      child: panel(content, panelRadius),
                     ),
                   ],
                 ),
@@ -80,24 +86,28 @@ class PanelSurface extends StatelessWidget {
     super.key,
     required this.child,
     this.color,
-    this.radius = 18,
+    this.radius,
     this.border = true,
   });
 
   final Widget child;
   final Color? color;
-  final double radius;
+  /// Panel corner radius; null falls back to the skin's panel radius.
+  final double? radius;
   final bool border;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final spec = theme.extension<SkinSpec>();
+    final panelRadius = radius ?? spec?.panelRadius ?? Golden.radiusPanel;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: color ?? scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(radius),
+        borderRadius: BorderRadius.circular(panelRadius),
         border: border
-            ? Border.all(color: scheme.outlineVariant.withValues(alpha: 0.5))
+            ? Border.all(color: spec?.hairline ?? scheme.outlineVariant)
             : null,
       ),
       child: child,

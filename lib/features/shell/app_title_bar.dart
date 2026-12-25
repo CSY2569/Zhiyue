@@ -3,6 +3,7 @@ import 'package:lucide_flutter/lucide_flutter.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'package:rbwa/core/navigation.dart';
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/router/app_router.dart';
 import 'package:rbwa/platform/platform_host.dart';
 
@@ -32,6 +33,13 @@ class AppTitleBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final spec = theme.extension<SkinSpec>();
+    final scheme = theme.colorScheme;
+    // The bottom rule belongs to the skin: a hairline on the paper and
+    // graphite title bars, none on the warm cream bar.
+    final ruleColor = spec?.skin == AppSkin.warm
+        ? null
+        : (spec?.hairline ?? scheme.outlineVariant);
     // Android draws its own system status bar; a 40px fake title bar with
     // minimize/maximize/close would be wrong there. Keep only a back
     // affordance when the route has a parent.
@@ -41,7 +49,7 @@ class AppTitleBar extends StatelessWidget {
         bottom: false,
         child: Container(
           height: 44,
-          color: theme.colorScheme.surface,
+          color: scheme.surface,
           child: Row(
             children: [
               IconButton(
@@ -63,8 +71,14 @@ class AppTitleBar extends StatelessWidget {
       );
     }
     return Container(
+      key: const Key('title-bar'),
       height: 40,
-      color: theme.colorScheme.surface,
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        border: ruleColor == null
+            ? null
+            : Border(bottom: BorderSide(color: ruleColor)),
+      ),
       child: Row(
         children: [
           if (showBack)

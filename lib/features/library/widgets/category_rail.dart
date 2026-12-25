@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/theme/layout_metrics.dart';
 import 'package:rbwa/core/widgets/app_overlay.dart';
 import 'package:rbwa/core/widgets/loading_state.dart';
@@ -358,7 +359,64 @@ class _TagsPlaceholder extends StatelessWidget {
   }
 }
 
-/// One navigation row: rounded pill highlight when selected.
+/// The active-row treatment for the current skin.
+SkinRailStyle _railStyleOf(ThemeData theme) =>
+    theme.extension<SkinSpec>()?.railStyle ?? SkinRailStyle.textDot;
+
+/// Background, text and icon colours for one rail row. [hovering] lets a
+/// folder drop-target borrow the active row's highlight while a book is
+/// dragged over it.
+({Color background, Color foreground, Color icon}) _railColors(
+  ThemeData theme,
+  SkinRailStyle style, {
+  required bool selected,
+  bool hovering = false,
+}) {
+  final scheme = theme.colorScheme;
+  final active = selected || hovering;
+  switch (style) {
+    case SkinRailStyle.textDot:
+      // Paper rail: no row chrome at all; the active entry gets the dot.
+      return (
+        background: hovering
+            ? scheme.primaryContainer.withValues(alpha: 0.35)
+            : Colors.transparent,
+        foreground: selected ? scheme.primary : scheme.onSurface,
+        icon: scheme.onSurfaceVariant,
+      );
+    case SkinRailStyle.rowHighlight:
+      return (
+        background:
+            active ? scheme.surfaceContainerHighest : Colors.transparent,
+        foreground: scheme.onSurface,
+        icon: selected ? scheme.primary : scheme.onSurfaceVariant,
+      );
+    case SkinRailStyle.pillHighlight:
+      return (
+        background: active ? scheme.primaryContainer : Colors.transparent,
+        foreground: active ? scheme.onPrimaryContainer : scheme.onSurface,
+        icon: active ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
+      );
+  }
+}
+
+/// Corner treatment for a rail row: square paper rows, the medium radius for
+/// graphite's row highlight, and a full pill for warm.
+BorderRadius? _railRadius(ThemeData theme, SkinRailStyle style) {
+  switch (style) {
+    case SkinRailStyle.textDot:
+      return null;
+    case SkinRailStyle.rowHighlight:
+      // Graphite's card/medium radius is 6; a row highlight uses that step.
+      return BorderRadius.circular(
+        theme.extension<SkinSpec>()?.cardRadius ?? 6,
+      );
+    case SkinRailStyle.pillHighlight:
+      return BorderRadius.circular(999);
+  }
+}
+
+/// One navigation row, styled by [SkinSpec.railStyle].
 class _RailItem extends StatelessWidget {
   const _RailItem({
     required this.icon,
@@ -374,16 +432,19 @@ class _RailItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final style = _railStyleOf(theme);
+    final colors = _railColors(theme, style, selected: selected);
+    final radius = _railRadius(theme, style);
+    final showIcon = style != SkinRailStyle.textDot;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1),
       child: Material(
-        color: selected
-            ? scheme.primaryContainer.withValues(alpha: 0.55)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(999),
+        key: selected ? Key('rail-style-${style.name}') : null,
+        color: colors.background,
+        borderRadius: radius,
         child: InkWell(
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: radius,
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(
@@ -392,22 +453,32 @@ class _RailItem extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Icon(
-                  icon,
-                  size: 20,
-                  color: selected ? scheme.primary : scheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: Golden.s13),
+                if (showIcon) ...[
+                  Icon(icon, size: 20, color: colors.icon),
+                  const SizedBox(width: Golden.s13),
+                ] else ...[
+                  if (selected)
+                    Container(
+                      key: const Key('rail-active-dot'),
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primary,
+                        shape: BoxShape.circle,
+                      ),
+                    )
+                  else
+                    const SizedBox(width: 6),
+                  const SizedBox(width: Golden.s8),
+                ],
                 Expanded(
                   child: Text(
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: selected ? scheme.primary : scheme.onSurface,
-                      fontSize: 14,
-                      fontWeight:
-                          selected ? FontWeight.w600 : FontWeight.w400,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.foreground,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                     ),
                   ),
                 ),
@@ -438,7 +509,7 @@ class _FolderTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
     return DragTarget<Book>(
       onAcceptWithDetails: (details) {
         ref
@@ -447,18 +518,23 @@ class _FolderTile extends ConsumerWidget {
       },
       builder: (context, candidate, rejected) {
         final hovering = candidate.isNotEmpty;
-        final bg = hovering
-            ? scheme.primaryContainer
-            : selected
-                ? scheme.primaryContainer.withValues(alpha: 0.55)
-                : Colors.transparent;
+        final style = _railStyleOf(theme);
+        final colors = _railColors(
+          theme,
+          style,
+          selected: selected,
+          hovering: hovering,
+        );
+        final radius = _railRadius(theme, style);
+        final showIcon = style != SkinRailStyle.textDot;
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 1),
           child: Material(
-            color: bg,
-            borderRadius: BorderRadius.circular(999),
+            key: selected ? Key('rail-style-${style.name}') : null,
+            color: colors.background,
+            borderRadius: radius,
             child: InkWell(
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: radius,
               onTap: onTap,
               onLongPress: () => _actions(context),
               child: Padding(
@@ -468,21 +544,31 @@ class _FolderTile extends ConsumerWidget {
                 ),
                 child: Row(
                   children: [
-                    Icon(
-                      LucideIcons.folder,
-                      size: 20,
-                      color:
-                          selected ? scheme.primary : scheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: Golden.s13),
+                    if (showIcon) ...[
+                      Icon(LucideIcons.folder, size: 20, color: colors.icon),
+                      const SizedBox(width: Golden.s13),
+                    ] else ...[
+                      if (selected)
+                        Container(
+                          key: const Key('rail-active-dot'),
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primary,
+                            shape: BoxShape.circle,
+                          ),
+                        )
+                      else
+                        const SizedBox(width: 6),
+                      const SizedBox(width: Golden.s8),
+                    ],
                     Expanded(
                       child: Text(
                         category.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: selected ? scheme.primary : scheme.onSurface,
-                          fontSize: 14,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.foreground,
                           fontWeight:
                               selected ? FontWeight.w600 : FontWeight.w400,
                         ),

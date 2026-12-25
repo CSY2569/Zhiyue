@@ -7,24 +7,22 @@ import 'package:lucide_flutter/lucide_flutter.dart';
 ///
 /// The library title filter and the full-text search page used to carry
 /// identical controller/timer/clear-button code; this widget owns that
-/// lifecycle. [pill] selects the rounded filled style used in the library
-/// toolbar; the default is the outlined style used on the search page.
+/// lifecycle. Its decoration comes entirely from the theme's
+/// `InputDecorationTheme`, so each app skin supplies its own search style
+/// (underline on the editorial skin, boxed on graphite, filled on warm)
+/// without the widget hardcoding a border or fill.
 class DebouncedSearchField extends StatefulWidget {
   const DebouncedSearchField({
     super.key,
     required this.hint,
     required this.onChanged,
     this.autofocus = false,
-    this.pill = false,
-    this.fillColor,
     this.duration = const Duration(milliseconds: 300),
   });
 
   final String hint;
   final ValueChanged<String> onChanged;
   final bool autofocus;
-  final bool pill;
-  final Color? fillColor;
   final Duration duration;
 
   @override
@@ -58,12 +56,6 @@ class _DebouncedSearchFieldState extends State<DebouncedSearchField> {
 
   @override
   Widget build(BuildContext context) {
-    final border = widget.pill
-        ? OutlineInputBorder(
-            borderRadius: BorderRadius.circular(24),
-            borderSide: BorderSide.none,
-          )
-        : const OutlineInputBorder();
     return TextField(
       controller: _controller,
       autofocus: widget.autofocus,
@@ -71,12 +63,6 @@ class _DebouncedSearchFieldState extends State<DebouncedSearchField> {
       decoration: InputDecoration(
         hintText: widget.hint,
         prefixIcon: const Icon(LucideIcons.search, size: 20),
-        isDense: true,
-        contentPadding:
-            widget.pill ? const EdgeInsets.symmetric(vertical: 0) : null,
-        border: border,
-        filled: widget.pill,
-        fillColor: widget.pill ? widget.fillColor : null,
         suffixIcon: _hasText
             ? IconButton(
                 icon: const Icon(LucideIcons.x, size: 20),

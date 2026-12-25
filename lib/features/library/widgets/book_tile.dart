@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/theme/layout_metrics.dart';
 import 'package:rbwa/core/widgets/app_overlay.dart';
 import 'package:rbwa/features/search/providers/search_providers.dart';
@@ -187,11 +188,33 @@ class _Card extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    final spec = theme.extension<SkinSpec>();
+    final tileStyle = spec?.bookTileStyle ?? SkinBookTileStyle.bareCover;
+    final isFlat = tileStyle == SkinBookTileStyle.flatBordered;
+    final isCard = tileStyle == SkinBookTileStyle.card;
+    final radius = BorderRadius.circular(spec?.cardRadius ?? 6);
+    final serifTitles = spec?.serifTitles ?? true;
+    // Paper covers lift off the panel with their own shadow; graphite and
+    // warm get none (warm's card itself carries the soft panel shadow).
+    final coverShadow = spec?.coverShadow ??
+        [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.16),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ];
+    // A card's padding eats into the fixed grid cell, so its text block uses
+    // slightly tighter gaps to keep the two-line title + meta line inside.
+    final gapAboveTitle = isCard ? 4.0 : 9.0;
+    final gapTitleMeta = isCard ? 2.0 : 3.0;
+
+    final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Cover: no card chrome at all -- the artwork is the object. Only a
-        // rounded clip and a whisper of shadow so it lifts off the panel.
+        // Cover: paper and graphite keep no outer chrome -- the artwork is
+        // the object (a whisper of shadow for paper, a hairline for graphite).
+        // Warm wraps the whole tile in a padded card instead.
         //
         // `AspectRatio` (not `Expanded`) is what guarantees one size across
         // the shelf: the cover's height is derived from its WIDTH and the √2
@@ -206,23 +229,37 @@ class _Card extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 Positioned.fill(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(6),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.16),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
+                  child: Container(
+                    key: tileStyle == SkinBookTileStyle.bareCover
+                        ? const Key('book-bare-cover')
+                        : null,
+                    decoration: tileStyle == SkinBookTileStyle.bareCover
+                        ? BoxDecoration(
+                            borderRadius: radius,
+                            boxShadow: coverShadow,
+                          )
+                        : null,
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: radius,
                       child: _Cover(book: book, theme: theme),
                     ),
                   ),
                 ),
+                if (isFlat)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Container(
+                        key: const Key('book-flat-border'),
+                        decoration: BoxDecoration(
+                          borderRadius: radius,
+                          border: Border.all(
+                            color: spec?.hairline ??
+                                theme.colorScheme.outlineVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 // Heart, top-right of the cover (reference design position).
                 Positioned(
                   top: -2,
@@ -243,7 +280,7 @@ class _Card extends StatelessWidget {
                                 : LucideIcons.heart,
                             size: 20,
                             color: book.favorite
-                                ? const Color(0xFFE05B6C)
+                                ? theme.colorScheme.primary
                                 : Colors.white,
                             shadows: book.favorite
                                 ? null
@@ -291,7 +328,7 @@ class _Card extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 9),
+              SizedBox(height: gapAboveTitle),
               // Title reserves exactly two lines whether or not it uses them,
               // so the meta line sits at the same baseline on every card
               // (a Spacer pushed it to the bottom on one-line titles and
@@ -306,15 +343,15 @@ class _Card extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      fontFamily: 'serif',
-                      fontStyle: FontStyle.italic,
+                      fontFamily: serifTitles ? 'serif' : null,
+                      fontStyle: serifTitles ? FontStyle.italic : null,
                       height: 1.25,
                       color: theme.colorScheme.onSurface,
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 3),
+              SizedBox(height: gapTitleMeta),
               Text(
                 _metaLine(),
                 maxLines: 1,
@@ -328,6 +365,18 @@ class _Card extends StatelessWidget {
           ),
         ),
       ],
+    );
+
+    if (!isCard) return content;
+    return Container(
+      key: const Key('book-card'),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: spec?.cardColor ?? theme.colorScheme.surfaceContainerHighest,
+        borderRadius: radius,
+        boxShadow: spec?.panelShadow ?? const [],
+      ),
+      child: content,
     );
   }
 

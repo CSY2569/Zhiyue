@@ -62,6 +62,11 @@ class AppTheme {
           letterSpacing:
               t.serifTitles ? (s.letterSpacing ?? 0) + 0.6 : s.letterSpacing,
         );
+    // Graphite is the "tool" skin: its counts, progress and meta numbers use
+    // tabular figures so digits do not jitter as they change.
+    TextStyle? numeric(TextStyle? s) => skin == AppSkin.graphite
+        ? s?.copyWith(fontFeatures: const [FontFeature.tabularFigures()])
+        : s;
     final textTheme = baseText.copyWith(
       displayLarge: title(baseText.displayLarge),
       displayMedium: title(baseText.displayMedium),
@@ -70,10 +75,9 @@ class AppTheme {
       headlineMedium: title(baseText.headlineMedium),
       headlineSmall: title(baseText.headlineSmall),
       titleLarge: title(baseText.titleLarge),
-      bodyLarge: baseText.bodyLarge?.copyWith(
-          fontFeatures: skin == AppSkin.graphite
-              ? const [FontFeature.tabularFigures()]
-              : null),
+      bodyLarge: numeric(baseText.bodyLarge),
+      labelMedium: numeric(baseText.labelMedium),
+      labelSmall: numeric(baseText.labelSmall),
     );
 
     final radiusSmall = BorderRadius.circular(t.radiusSmall);

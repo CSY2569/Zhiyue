@@ -5,6 +5,7 @@ import 'package:lucide_flutter/lucide_flutter.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:rbwa/core/theme/layout_metrics.dart';
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/theme/theme_controller.dart';
 import 'package:rbwa/core/widgets/confirm_dialog.dart';
 import 'package:rbwa/core/widgets/empty_state.dart';
@@ -92,14 +93,10 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
         sideWidth: railWidth,
         content: content,
       ),
-      // Bulk-selection actions replace the import FAB while selecting.
+      // Bulk-selection actions replace the import entry while selecting.
       floatingActionButton: selecting
           ? null
-          : FloatingActionButton(
-              tooltip: '导入文档',
-              onPressed: () => _import(context, ref),
-              child: const Icon(LucideIcons.plus, size: 24),
-            ),
+          : _ImportButton(onPressed: () => _import(context, ref)),
       bottomNavigationBar: const LibrarySelectionBar(),
     );
     return scaffold;
@@ -246,6 +243,43 @@ class _Body extends ConsumerWidget {
   }
 }
 
+/// The import entry, styled by the active skin: an outlined pill on the
+/// editorial skin, a solid rounded button on graphite, a solid pill on warm.
+/// The shape itself comes from the theme's button themes; only the widget
+/// family differs here.
+class _ImportButton extends StatelessWidget {
+  const _ImportButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  static const _label = Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(LucideIcons.plus, size: 20),
+      SizedBox(width: Golden.s8),
+      Text('导入'),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final spec = Theme.of(context).extension<SkinSpec>();
+    final style = spec?.buttonStyle ?? SkinButtonStyle.outlinePill;
+    final Widget button = style == SkinButtonStyle.outlinePill
+        ? OutlinedButton(
+            key: const Key('import-button'),
+            onPressed: onPressed,
+            child: _label,
+          )
+        : FilledButton(
+            key: const Key('import-button'),
+            onPressed: onPressed,
+            child: _label,
+          );
+    return Tooltip(message: '导入文档', child: button);
+  }
+}
+
 /// Empty-state guide (FEATURES 2.2): explains supported formats + import entry.
 class _EmptyLibraryGuide extends StatelessWidget {
   const _EmptyLibraryGuide();
@@ -351,17 +385,13 @@ class _PanelHeader extends ConsumerWidget {
                 '我的书库',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontFamily: 'serif',
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.4,
-                ),
+                style: theme.textTheme.headlineSmall,
               ),
               if (subtitle != null)
                 Text(
                   subtitle,
                   maxLines: 1,
-                  style: theme.textTheme.labelSmall?.copyWith(
+                  style: theme.textTheme.labelMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
@@ -388,10 +418,6 @@ class _PanelHeader extends ConsumerWidget {
             Expanded(
               child: DebouncedSearchField(
                 hint: '搜索书名…',
-                pill: true,
-                fillColor: scheme.surfaceContainerHighest.withValues(
-                  alpha: 0.65,
-                ),
                 onChanged: (value) => ref
                     .read(libraryFilterProvider.notifier)
                     .setSearchQuery(value),
@@ -403,10 +429,6 @@ class _PanelHeader extends ConsumerWidget {
               width: 180,
               child: DebouncedSearchField(
                 hint: '搜索书名…',
-                pill: true,
-                fillColor: scheme.surfaceContainerHighest.withValues(
-                  alpha: 0.65,
-                ),
                 onChanged: (value) => ref
                     .read(libraryFilterProvider.notifier)
                     .setSearchQuery(value),
