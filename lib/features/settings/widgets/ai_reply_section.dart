@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/features/settings/widgets/settings_draft.dart';
 import 'package:rbwa/features/settings/widgets/settings_widgets.dart';
 import 'package:rbwa/src/rust/models/ai.dart';
@@ -223,26 +224,34 @@ class _AiReplySectionState extends State<AiReplySection> {
     );
   }
 
-  /// One selectable template chip: a plain GestureDetector + Container --
-  /// no material selection animation, the selection just flips color.
+  /// One selectable template chip: an [InkWell] over a transparent [Material]
+  /// so hover and press feedback come from the framework. Selection only flips
+  /// the fill and border colors.
   Widget _templateChip(String label, bool selected, VoidCallback onTap) {
     final theme = Theme.of(context);
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: selected
-              ? theme.colorScheme.primaryContainer
-              : theme.colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
+    final spec = theme.extension<SkinSpec>();
+    final borderRadius = BorderRadius.circular(spec?.radiusMedium ?? 8);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const Key('settings-template-chip'),
+        borderRadius: borderRadius,
+        onTap: onTap,
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
             color: selected
-                ? theme.colorScheme.primary
-                : theme.colorScheme.outlineVariant,
+                ? theme.colorScheme.primaryContainer
+                : theme.colorScheme.surfaceContainerHighest,
+            borderRadius: borderRadius,
+            border: Border.all(
+              color: selected
+                  ? theme.colorScheme.primary
+                  : theme.colorScheme.outlineVariant,
+            ),
           ),
+          child: Text(label, style: theme.textTheme.labelMedium),
         ),
-        child: Text(label, style: theme.textTheme.labelMedium),
       ),
     );
   }

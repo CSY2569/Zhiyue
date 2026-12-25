@@ -128,10 +128,11 @@ class _SkinSegmentLabel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
+          key: Key('skin-swatch-${skin.name}'),
           width: 10,
           height: 10,
           decoration: BoxDecoration(
-            color: _skinDotColor(skin),
+            color: SkinColors.of(skin, Brightness.light).accent,
             shape: BoxShape.circle,
           ),
         ),
@@ -141,13 +142,6 @@ class _SkinSegmentLabel extends StatelessWidget {
     );
   }
 }
-
-/// Accent swatch shown next to each skin in the picker.
-Color _skinDotColor(AppSkin skin) => switch (skin) {
-      AppSkin.editorial => const Color(0xFFB23A2E),
-      AppSkin.graphite => const Color(0xFFE0A458),
-      AppSkin.warm => const Color(0xFFC2673F),
-    };
 
 String _skinLabel(AppSkin skin) => switch (skin) {
       AppSkin.editorial => '纸本编辑',
