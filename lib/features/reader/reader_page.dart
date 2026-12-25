@@ -23,7 +23,6 @@ import 'package:rbwa/features/annotation/providers/selection_provider.dart';
 import 'package:rbwa/features/annotation/widgets/floating_toolbar.dart';
 import 'package:rbwa/features/annotation/widgets/note_composer.dart';
 import 'package:rbwa/features/annotation/widgets/note_popup.dart';
-import 'package:rbwa/features/annotation/widgets/selection_ai_popup.dart';
 import 'package:rbwa/features/bilingual/providers/translated_bitmap_cache.dart';
 import 'package:rbwa/features/bilingual/providers/page_translation_provider.dart';
 import 'package:rbwa/features/reader/providers/bitmap_cache.dart';
@@ -512,12 +511,8 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
               // reader toolbar's middle section (MarkToolOptions).
               OverlayPortal(
                 controller: _toolbarController,
-                overlayChildBuilder: (_) => Stack(
-                  children: [
+                overlayChildBuilder: (_) =>
                     FloatingToolbar(bookId: book?.id, bookTitle: book?.title),
-                    SelectionAiPopup(bookId: book?.id, bookTitle: book?.title),
-                  ],
-                ),
               ),
               OverlayPortal(
                 controller: _composerController,

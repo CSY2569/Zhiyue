@@ -15,12 +15,6 @@ import 'package:rbwa/src/rust/models/ai.dart';
 import 'package:rbwa/src/rust/models/annotation.dart';
 import 'package:rbwa/platform/platform_host.dart';
 
-/// Measured height of the visible mark toolbar, published for the
-/// select-to-AI card's clearance check (T10). Null until the bar has been
-/// laid out once; the card falls back to a conservative estimate.
-final selectionToolbarHeightProvider =
-    StateProvider<double?>((ref) => null);
-
 /// Toolbar shown for a completed selection (FEATURES 4.2): 8 actions
 /// (翻译/解释/搜索/复制/高亮/下划线/删除线/笔记).
 ///
@@ -94,9 +88,6 @@ class _FloatingToolbarState extends ConsumerState<FloatingToolbar> {
     }));
     if (visible == null) return const SizedBox.shrink();
     final (sel, anchor, toolbarPos) = visible;
-    // Publish the measured bar height after layout (used by the T10 card to
-    // stay clear of the toolbar band; large text scales grow the bar).
-    WidgetsBinding.instance.addPostFrameCallback((_) => _reportHeight());
 
     // "Compact" is about how much width the bar has, not just the platform:
     // a half-width tablet split still cannot fit eight labelled buttons.
@@ -150,17 +141,6 @@ class _FloatingToolbarState extends ConsumerState<FloatingToolbar> {
     ref
         .read(selectionProvider.notifier)
         .moveToolbar(box.localToGlobal(Offset.zero));
-  }
-
-  /// Publishes the bar's measured height for the select-to-AI card (T10).
-  void _reportHeight() {
-    if (!mounted) return;
-    final box = _surfaceKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return;
-    final notifier = ref.read(selectionToolbarHeightProvider.notifier);
-    if (notifier.state != box.size.height) {
-      notifier.state = box.size.height;
-    }
   }
 
   /// Applies a drag step, clamped exactly like [_ToolbarLayout] so the stored
