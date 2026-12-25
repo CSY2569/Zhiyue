@@ -58,7 +58,9 @@ class AppTheme {
       outlineVariant: t.hairline,
     );
 
-    final baseText = ThemeData(brightness: brightness).textTheme;
+    final baseText = ThemeData(brightness: brightness, colorScheme: scheme)
+        .textTheme
+        .apply(bodyColor: t.text, displayColor: t.text);
     TextStyle? title(TextStyle? s) => s?.copyWith(
           fontFamily: t.serifTitles ? 'ZhiYueSerif' : null,
           fontWeight: t.serifTitles

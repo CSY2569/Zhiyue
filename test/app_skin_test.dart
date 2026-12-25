@@ -70,9 +70,17 @@ void main() {
     expect(a.textTheme.displaySmall!.fontFamily, 'ZhiYueSerif');
     expect(a.extension<SkinSpec>()!.skin, AppSkin.editorial);
     expect(a.extension<ReadingPalette>(), isNotNull);
+    // Text colors follow the skin too (base ThemeData defaults must not win).
+    expect(a.textTheme.bodyLarge!.color,
+        SkinColors.of(AppSkin.editorial, Brightness.light).text);
+    expect(a.textTheme.bodyMedium!.color,
+        SkinColors.of(AppSkin.editorial, Brightness.light).text);
+    expect(a.textTheme.labelSmall!.color,
+        SkinColors.of(AppSkin.editorial, Brightness.light).text);
     final b = t(AppSkin.graphite, Brightness.dark);
     expect(b.colorScheme.surface, const Color(0xFF101112));
     expect(b.textTheme.displaySmall!.fontFamily, isNot('ZhiYueSerif'));
+    expect(b.textTheme.bodyLarge!.color, const Color(0xFFE7E5E0));
     expect(b.extension<SkinSpec>()!.bookTileStyle, SkinBookTileStyle.flatBordered);
     final c = t(AppSkin.warm, Brightness.light);
     expect(c.colorScheme.primary, const Color(0xFFC2673F));
