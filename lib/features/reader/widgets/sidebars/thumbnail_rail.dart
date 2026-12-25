@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/widgets/loading_state.dart';
 import 'package:rbwa/features/reader/providers/panel_layout.dart';
 import 'package:rbwa/features/reader/providers/thumbnail_cache.dart';
@@ -103,12 +104,14 @@ class _ThumbnailTileState extends ConsumerState<_ThumbnailTile> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final spec = theme.extension<SkinSpec>();
     final image =
         ref.watch(thumbnailCacheProvider.select((m) => m[widget.page]));
 
     return InkWell(
       onTap: widget.onTap,
       child: Container(
+        key: const Key('thumb-tile'),
         margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
@@ -118,7 +121,7 @@ class _ThumbnailTileState extends ConsumerState<_ThumbnailTile> {
                 : Colors.transparent,
             width: 2,
           ),
-          borderRadius: BorderRadius.circular(4),
+          borderRadius: BorderRadius.circular(spec?.radiusSmall ?? 4),
         ),
         child: Column(
           children: [

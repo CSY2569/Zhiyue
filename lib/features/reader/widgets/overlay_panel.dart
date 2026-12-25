@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
+
 /// Full-surface panel frame for narrow layouts: a title row with a close
 /// button above the panel's own content. Mirrors the side panel's role while
 /// keeping the whole width/height available. Used whenever the window is too
@@ -21,24 +23,32 @@ class OverlayPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
-          child: Row(
-            children: [
-              Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
-              IconButton(
-                tooltip: '关闭',
-                icon: const Icon(LucideIcons.x, size: 20),
-                onPressed: onClose,
-              ),
-            ],
+    final spec = theme.extension<SkinSpec>();
+    return Container(
+      key: const Key('overlay-panel'),
+      decoration: BoxDecoration(color: theme.colorScheme.surface),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+            child: Row(
+              children: [
+                Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
+                IconButton(
+                  tooltip: '关闭',
+                  icon: const Icon(LucideIcons.x, size: 20),
+                  onPressed: onClose,
+                ),
+              ],
+            ),
           ),
-        ),
-        const Divider(height: 1),
-        Expanded(child: child),
-      ],
+          Divider(
+            height: 1,
+            color: spec?.hairline ?? theme.colorScheme.outlineVariant,
+          ),
+          Expanded(child: child),
+        ],
+      ),
     );
   }
 }

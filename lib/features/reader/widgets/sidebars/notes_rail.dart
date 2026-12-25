@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/widgets/confirm_dialog.dart';
 import 'package:rbwa/core/widgets/empty_state.dart';
 import 'package:rbwa/features/annotation/annotation_icons.dart';
@@ -117,8 +118,10 @@ class _FilterBar extends ConsumerWidget {
     final annVisibility = ref.watch(annotationTypeFilterProvider);
     final markVisibility = ref.watch(markVisibilityProvider);
     final theme = Theme.of(context);
+    final spec = theme.extension<SkinSpec>();
     final primary = theme.colorScheme.primary;
     final idle = theme.colorScheme.onSurfaceVariant;
+    final radius = BorderRadius.circular(spec?.radiusMedium ?? 6);
 
     Widget toggle({
       required IconData icon,
@@ -130,14 +133,15 @@ class _FilterBar extends ConsumerWidget {
         message: tooltip,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: radius,
           child: Container(
+            key: const Key('notes-rail-toggle'),
             width: 24,
             height: 24,
             decoration: BoxDecoration(
               // Constant size: selection is conveyed by color only.
               color: selected ? primary.withValues(alpha: 0.15) : null,
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: radius,
               border: Border.all(
                 color: selected ? primary : theme.colorScheme.outlineVariant,
               ),
@@ -222,6 +226,7 @@ class _AnnotationTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final spec = theme.extension<SkinSpec>();
     return Dismissible(
       key: ValueKey('ann-${ann.id}'),
       direction: DismissDirection.endToStart,
@@ -253,13 +258,15 @@ class _AnnotationTile extends ConsumerWidget {
                   AnnotationPane.translated) ...[
                 const SizedBox(width: 4),
                 Container(
+                  key: const Key('notes-pane-badge'),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 4,
                     vertical: 1,
                   ),
                   decoration: BoxDecoration(
                     color: theme.colorScheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius:
+                        BorderRadius.circular(spec?.radiusMedium ?? 6),
                   ),
                   child: Text(
                     '译',

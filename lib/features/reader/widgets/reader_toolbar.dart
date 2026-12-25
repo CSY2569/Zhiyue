@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/widgets/text_input_dialog.dart';
 import 'package:rbwa/core/widgets/toolbar_icon_button.dart';
 import 'package:rbwa/features/ai/providers/ai_provider.dart';
@@ -37,18 +38,25 @@ class ReaderToolbar extends ConsumerWidget implements PreferredSizeWidget {
     final state = ref.watch(viewerProvider);
     final notifier = ref.read(viewerProvider.notifier);
     final theme = Theme.of(context);
+    final spec = theme.extension<SkinSpec>();
+    // The bottom rule belongs to the skin, exactly like the title bar: a
+    // hairline on the paper and graphite bars, none on the warm cream bar.
+    final ruleColor = spec?.skin == AppSkin.warm
+        ? null
+        : (spec?.hairline ?? theme.colorScheme.outlineVariant);
     final markActive = ref.watch(
       markToolProvider.select((s) => s.tool != null),
     );
 
     return Container(
+      key: const Key('reader-toolbar'),
       height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        border: Border(
-          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
-        ),
+        color: theme.colorScheme.surface,
+        border: ruleColor == null
+            ? null
+            : Border(bottom: BorderSide(color: ruleColor)),
       ),
       child: Row(
         children: [
