@@ -94,6 +94,12 @@ class AppTheme {
       useMaterial3: true,
       brightness: brightness,
       colorScheme: scheme,
+      // Hover, press and keyboard-focus feedback are accent tints so every
+      // skin's interaction state reads as part of its palette.
+      hoverColor: t.accent.withValues(alpha: 0.06),
+      splashColor: t.accent.withValues(alpha: 0.12),
+      highlightColor: t.accent.withValues(alpha: 0.08),
+      focusColor: t.accent.withValues(alpha: 0.18),
       textTheme: textTheme,
       visualDensity: VisualDensity.adaptivePlatformDensity,
       appBarTheme: AppBarTheme(

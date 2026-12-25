@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 /// Centered icon + title + message placeholder shared by every empty state
 /// in the app (library guide, AI guides, no-selection hints, no-match
 /// filters). [titleStyle] / [messageStyle] override the defaults for the few
-/// surfaces that use a larger or smaller type.
+/// surfaces that use a larger or smaller type. Every colour and typeface comes
+/// from the active theme, so the title follows the skin's title face (the
+/// editorial skin's serif) instead of being fixed here.
 class EmptyState extends StatelessWidget {
   const EmptyState({
     super.key,

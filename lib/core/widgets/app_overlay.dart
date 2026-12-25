@@ -3,6 +3,7 @@ import 'package:lucide_flutter/lucide_flutter.dart';
 
 import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/theme/layout_metrics.dart';
+import 'package:rbwa/core/widgets/app_focus_ring.dart';
 
 /// Shared shells for every modal surface (dialogs, bottom sheets, menus).
 ///
@@ -26,6 +27,28 @@ Color appOverlayColor(BuildContext context) =>
 /// The hairline that separates an overlay from what it covers.
 Color appOverlayBorder(BuildContext context) =>
     Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.6);
+
+/// Focus-ring radius for an [AppDialogAction], matching the shape the active
+/// button theme gives that button (a pill for the editorial and warm skins,
+/// the medium token for graphite). Falls back to the skin's button style when
+/// the theme carries no explicit shape.
+BorderRadius _actionFocusRadius(BuildContext context, {required bool primary}) {
+  final theme = Theme.of(context);
+  final spec = theme.extension<SkinSpec>();
+  final shape = primary
+      ? theme.filledButtonTheme.style?.shape?.resolve(<WidgetState>{})
+      : theme.textButtonTheme.style?.shape?.resolve(<WidgetState>{});
+  if (shape is StadiumBorder) {
+    return BorderRadius.circular(999);
+  }
+  if (shape is RoundedRectangleBorder) {
+    final radius = shape.borderRadius;
+    if (radius is BorderRadius) return radius;
+  }
+  return spec?.buttonStyle == SkinButtonStyle.solidRounded
+      ? BorderRadius.circular(spec?.radiusMedium ?? 8)
+      : BorderRadius.circular(999);
+}
 
 /// A modal dialog matching the floating-panel language.
 ///
@@ -165,27 +188,33 @@ class AppDialogAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     if (primary) {
-      return FilledButton(
+      return AppFocusRing(
+        borderRadius: _actionFocusRadius(context, primary: true),
+        child: FilledButton(
+          onPressed: onPressed,
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(
+              horizontal: Golden.s21,
+              vertical: Golden.s13,
+            ),
+          ),
+          child: Text(label),
+        ),
+      );
+    }
+    return AppFocusRing(
+      borderRadius: _actionFocusRadius(context, primary: false),
+      child: TextButton(
         onPressed: onPressed,
-        style: FilledButton.styleFrom(
+        style: TextButton.styleFrom(
+          foregroundColor: destructive ? scheme.error : scheme.onSurfaceVariant,
           padding: const EdgeInsets.symmetric(
             horizontal: Golden.s21,
             vertical: Golden.s13,
           ),
         ),
         child: Text(label),
-      );
-    }
-    return TextButton(
-      onPressed: onPressed,
-      style: TextButton.styleFrom(
-        foregroundColor: destructive ? scheme.error : scheme.onSurfaceVariant,
-        padding: const EdgeInsets.symmetric(
-          horizontal: Golden.s21,
-          vertical: Golden.s13,
-        ),
       ),
-      child: Text(label),
     );
   }
 }
@@ -334,48 +363,52 @@ class AppSheetItem extends StatelessWidget {
         : selected
             ? scheme.primary
             : null;
+    final radius = BorderRadius.circular(999);
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1),
-      child: Material(
-        color: selected
-            ? scheme.primaryContainer.withValues(alpha: 0.55)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(999),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: Golden.s13,
-              vertical: Golden.s13,
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  icon,
-                  size: 20,
-                  color: color ?? scheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: Golden.s13),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: color ?? scheme.onSurface,
+      child: AppFocusRing(
+        borderRadius: radius,
+        child: Material(
+          color: selected
+              ? scheme.primaryContainer.withValues(alpha: 0.55)
+              : Colors.transparent,
+          borderRadius: radius,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Golden.s13,
+                vertical: Golden.s13,
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    icon,
+                    size: 20,
+                    color: color ?? scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: Golden.s13),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: color ?? scheme.onSurface,
+                      ),
                     ),
                   ),
-                ),
-                if (trailing != null)
-                  Text(
-                    trailing!,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
+                  if (trailing != null)
+                    Text(
+                      trailing!,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

@@ -189,4 +189,22 @@ void main() {
       9,
     );
   });
+
+  test('interaction colours derive from each skin accent', () {
+    for (final skin in AppSkin.values) {
+      for (final brightness in Brightness.values) {
+        final theme = AppTheme.forSkin(skin, brightness,
+            palette: ReadingPalette.paper);
+        final accent = SkinColors.of(skin, brightness).accent;
+        expect(theme.hoverColor, accent.withValues(alpha: 0.06),
+            reason: '${skin.name}/${brightness.name} hover');
+        expect(theme.splashColor, accent.withValues(alpha: 0.12),
+            reason: '${skin.name}/${brightness.name} splash');
+        expect(theme.highlightColor, accent.withValues(alpha: 0.08),
+            reason: '${skin.name}/${brightness.name} highlight');
+        expect(theme.focusColor, accent.withValues(alpha: 0.18),
+            reason: '${skin.name}/${brightness.name} focus');
+      }
+    }
+  });
 }

@@ -9,14 +9,15 @@ class LoadingState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.primary;
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const SizedBox(
+          SizedBox(
             width: 24,
             height: 24,
-            child: CircularProgressIndicator(strokeWidth: 2.5),
+            child: CircularProgressIndicator(strokeWidth: 2.5, color: color),
           ),
           if (label != null) ...[
             const SizedBox(height: 12),
@@ -41,7 +42,10 @@ class InlineSpinner extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: CircularProgressIndicator(strokeWidth: strokeWidth),
+      child: CircularProgressIndicator(
+        strokeWidth: strokeWidth,
+        color: Theme.of(context).colorScheme.primary,
+      ),
     );
   }
 }
