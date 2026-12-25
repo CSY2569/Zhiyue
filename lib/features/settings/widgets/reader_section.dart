@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
 import 'package:rbwa/features/reader/providers/outline_settings.dart';
+import 'package:rbwa/features/reader/providers/select_ai_popup_settings.dart';
 import 'package:rbwa/features/settings/widgets/settings_draft.dart';
 import 'package:rbwa/features/settings/widgets/settings_widgets.dart';
 
@@ -32,6 +33,13 @@ class _ReaderSectionState extends ConsumerState<ReaderSection> {
           description: '打开目录时展开全部子章节；关闭则只显示主章节，需手动展开',
           value: ref.watch(outlineExpandAllProvider),
           onChanged: (v) => ref.read(outlineExpandAllProvider.notifier).set(v),
+        ),
+        SettingsSwitchRow(
+          title: '划词即弹 AI',
+          description: '选中文字后短暂延迟弹出翻译/解释快捷卡片；关闭则仅显示标记工具条',
+          value: ref.watch(selectAiPopupEnabledProvider),
+          onChanged: (v) =>
+              ref.read(selectAiPopupEnabledProvider.notifier).set(v),
         ),
         SettingsControlRow(
           title: 'OCR 识别精度',
