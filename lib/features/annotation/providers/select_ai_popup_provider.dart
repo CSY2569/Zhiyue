@@ -87,7 +87,8 @@ class SelectAiPopup extends Notifier<SelectAiPopupState> {
   void _hide() {
     _timer?.cancel();
     _timer = null;
-    if (state.visible) state = const SelectAiPopupState();
+    _lastSel = null; // re-enable must re-arm for the current selection
+    if (stateOrNull?.visible ?? false) state = const SelectAiPopupState();
   }
 }
 

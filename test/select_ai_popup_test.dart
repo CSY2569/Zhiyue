@@ -256,5 +256,18 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(c.read(selectAiPopupProvider).visible, true);
     });
+
+    testWidgets('off then on re-arms for the committed selection',
+        (tester) async {
+      final c = await boot(tester);
+      c.read(selectionProvider.notifier).commitSelection(sel(), above, belowAnchor: below);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(c.read(selectAiPopupProvider).visible, true);
+      await c.read(selectAiPopupEnabledProvider.notifier).set(false);
+      expect(c.read(selectAiPopupProvider).visible, false);
+      await c.read(selectAiPopupEnabledProvider.notifier).set(true);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(c.read(selectAiPopupProvider).visible, true);
+    });
   });
 }
