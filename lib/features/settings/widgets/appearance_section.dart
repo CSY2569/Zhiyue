@@ -53,7 +53,7 @@ class AppearanceSection extends ConsumerWidget {
         ),
         SettingsControlRow(
           title: '明暗',
-          description: '界面明暗；页面配色为「自动」时页面也随之切换',
+          description: '界面明暗；页面配色为「跟随亮度」时页面也随之切换',
           child: SegmentedButton<ThemeMode>(
             segments: const [
               ButtonSegment(

@@ -141,7 +141,7 @@ void main() {
           palette: ReadingPalette.paper);
       final night = AppTheme.forSkin(AppSkin.editorial, Brightness.light,
           palette: ReadingPalette.night);
-      expect(night.colorScheme.surface, paper.colorScheme.surface);
+      expect(night.colorScheme, paper.colorScheme);
       expect(night.extension<ReadingPalette>()?.theme, ReadingTheme.night);
     });
     test('stock light/dark themes carry a default palette', () {

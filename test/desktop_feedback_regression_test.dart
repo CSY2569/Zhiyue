@@ -3,9 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:rbwa/core/theme/app_theme.dart';
-import 'package:rbwa/core/theme/reading_theme.dart';
-import 'package:rbwa/core/theme/reading_theme_controller.dart';
-import 'package:rbwa/data/repositories/settings_repository.dart';
 import 'package:rbwa/features/annotation/models/selection.dart';
 import 'package:rbwa/features/annotation/providers/selection_provider.dart';
 import 'package:rbwa/features/annotation/widgets/floating_toolbar.dart';
@@ -16,7 +13,6 @@ import 'package:rbwa/features/reader/widgets/reader_toolbar.dart';
 import 'package:rbwa/src/rust/models/annotation.dart' show NormRect;
 import 'package:rbwa/src/rust/models/progress.dart' show ViewMode;
 
-import 'helpers/fake_settings.dart';
 import 'helpers/widget_harness.dart';
 
 /// Regression coverage for the desktop-feedback round (floating toolbar row,
@@ -220,33 +216,4 @@ void main() {
     });
   });
 
-  group('主题切换', () {
-    test('toggle maps light -> night and night -> paper for every choice', () {
-      expect(toggledReadingTheme(ReadingTheme.paper), ReadingTheme.night);
-      expect(toggledReadingTheme(ReadingTheme.parchment), ReadingTheme.night);
-      expect(toggledReadingTheme(ReadingTheme.night), ReadingTheme.paper);
-      // Auto resolves to a concrete theme first, so it toggles too.
-      expect(
-        toggledReadingTheme(
-          resolveReadingTheme(
-              ReadingTheme.auto, ThemeMode.light, Brightness.light),
-        ),
-        ReadingTheme.night,
-      );
-    });
-
-    testWidgets('reading theme choice drives the app-wide theme',
-        (tester) async {
-      final fake = FakeSettings();
-      final container = ProviderContainer(overrides: [
-        settingsRepositoryProvider.overrideWithValue(fake),
-      ]);
-      addTearDown(container.dispose);
-      await container
-          .read(readingThemeControllerProvider.notifier)
-          .set(toggledReadingTheme(ReadingTheme.parchment));
-      expect(container.read(readingThemeControllerProvider), ReadingTheme.night);
-      expect(fake.writes['reading_theme'], 'night');
-    });
-  });
 }

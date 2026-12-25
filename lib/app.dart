@@ -77,7 +77,8 @@ class _RbwaAppState extends ConsumerState<RbwaApp> with WidgetsBindingObserver {
 
   @override
   void didChangePlatformBrightness() {
-    // System light/dark flipped: re-resolve the `auto` reading theme.
+    // System light/dark flipped: re-resolve the skin brightness (system mode)
+    // and the auto reading palette.
     setState(() {});
   }
 

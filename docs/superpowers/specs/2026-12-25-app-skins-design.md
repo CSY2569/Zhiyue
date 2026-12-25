@@ -129,7 +129,7 @@ P1 组件读取方式：`final spec = Theme.of(context).extension<SkinSpec>()!;`
 1. **皮肤**：`SegmentedButton<AppSkin>`（三项：纸本编辑 / 石墨工具 / 暖纸手账，带小色板圆点）；
    描述「界面皮肤（配色、字体与组件风格）；阅读页配色在下方单独设置」。
 2. **明暗**：`SegmentedButton<ThemeMode>`（浅色 / 深色 / 跟随系统，图标 sun / moon / sunMoon）；
-   描述「界面明暗；页面配色为"自动"时页面也随之切换」。
+   描述「界面明暗；页面配色为「跟随亮度」时页面也随之切换」。
 3. **页面配色**：原「主题」一行改名，`ReadingTheme` 四段（自动 / 纸白 / 羊皮纸 / 暗夜）；
    描述「仅影响 PDF 页面渲染与夜读反色，不影响界面皮肤」。
 
