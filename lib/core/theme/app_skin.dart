@@ -159,6 +159,7 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
     required this.cardColor,
     required this.panelRadius,
     required this.cardRadius,
+    required this.radiusMedium,
     required this.panelShadow,
     required this.coverShadow,
     required this.serifTitles,
@@ -172,7 +173,7 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
   final SkinBookTileStyle bookTileStyle;
   final SkinButtonStyle buttonStyle;
   final Color accent, onAccent, mutedText, hairline, cardColor;
-  final double panelRadius, cardRadius;
+  final double panelRadius, cardRadius, radiusMedium;
   final List<BoxShadow> panelShadow, coverShadow;
   final bool serifTitles;
 
@@ -212,6 +213,7 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
       cardColor: t.card,
       panelRadius: t.radiusPanel,
       cardRadius: t.cardRadius,
+      radiusMedium: t.radiusMedium,
       panelShadow: t.panelShadow,
       coverShadow: t.coverShadow,
       serifTitles: t.serifTitles,
@@ -225,6 +227,7 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
     SkinBookTileStyle? bookTileStyle, SkinButtonStyle? buttonStyle,
     Color? accent, Color? onAccent, Color? mutedText, Color? hairline,
     Color? cardColor, double? panelRadius, double? cardRadius,
+    double? radiusMedium,
     List<BoxShadow>? panelShadow, List<BoxShadow>? coverShadow,
     bool? serifTitles,
   }) => SkinSpec(
@@ -242,6 +245,7 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
         cardColor: cardColor ?? this.cardColor,
         panelRadius: panelRadius ?? this.panelRadius,
         cardRadius: cardRadius ?? this.cardRadius,
+        radiusMedium: radiusMedium ?? this.radiusMedium,
         panelShadow: panelShadow ?? this.panelShadow,
         coverShadow: coverShadow ?? this.coverShadow,
         serifTitles: serifTitles ?? this.serifTitles,

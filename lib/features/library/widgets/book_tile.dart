@@ -192,7 +192,12 @@ class _Card extends StatelessWidget {
     final tileStyle = spec?.bookTileStyle ?? SkinBookTileStyle.bareCover;
     final isFlat = tileStyle == SkinBookTileStyle.flatBordered;
     final isCard = tileStyle == SkinBookTileStyle.card;
-    final radius = BorderRadius.circular(spec?.cardRadius ?? 6);
+    // Paper and graphite covers keep the medium radius (the old hardcoded 6);
+    // only the warm card variant rounds its cover with the card radius.
+    final coverRadius = BorderRadius.circular(
+      isCard ? (spec?.cardRadius ?? 6) : (spec?.radiusMedium ?? 6),
+    );
+    final cardRadius = BorderRadius.circular(spec?.cardRadius ?? 6);
     final serifTitles = spec?.serifTitles ?? true;
     // Paper covers lift off the panel with their own shadow; graphite and
     // warm get none (warm's card itself carries the soft panel shadow).
@@ -235,12 +240,12 @@ class _Card extends StatelessWidget {
                         : null,
                     decoration: tileStyle == SkinBookTileStyle.bareCover
                         ? BoxDecoration(
-                            borderRadius: radius,
+                            borderRadius: coverRadius,
                             boxShadow: coverShadow,
                           )
                         : null,
                     child: ClipRRect(
-                      borderRadius: radius,
+                      borderRadius: coverRadius,
                       child: _Cover(book: book, theme: theme),
                     ),
                   ),
@@ -251,7 +256,7 @@ class _Card extends StatelessWidget {
                       child: Container(
                         key: const Key('book-flat-border'),
                         decoration: BoxDecoration(
-                          borderRadius: radius,
+                          borderRadius: coverRadius,
                           border: Border.all(
                             color: spec?.hairline ??
                                 theme.colorScheme.outlineVariant,
@@ -373,7 +378,7 @@ class _Card extends StatelessWidget {
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: spec?.cardColor ?? theme.colorScheme.surfaceContainerHighest,
-        borderRadius: radius,
+        borderRadius: cardRadius,
         boxShadow: spec?.panelShadow ?? const [],
       ),
       child: content,

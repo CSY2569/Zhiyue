@@ -407,9 +407,9 @@ BorderRadius? _railRadius(ThemeData theme, SkinRailStyle style) {
     case SkinRailStyle.textDot:
       return null;
     case SkinRailStyle.rowHighlight:
-      // Graphite's card/medium radius is 6; a row highlight uses that step.
+      // A row highlight uses the skin's medium radius (6 on graphite).
       return BorderRadius.circular(
-        theme.extension<SkinSpec>()?.cardRadius ?? 6,
+        theme.extension<SkinSpec>()?.radiusMedium ?? 6,
       );
     case SkinRailStyle.pillHighlight:
       return BorderRadius.circular(999);

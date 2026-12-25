@@ -110,7 +110,7 @@ void main() {
             final spec = SkinSpec.of(skin, Brightness.light);
             expect(material.color, theme.colorScheme.surfaceContainerHighest);
             expect(material.borderRadius,
-                BorderRadius.circular(spec.cardRadius));
+                BorderRadius.circular(spec.radiusMedium));
             expect(find.byIcon(LucideIcons.library), findsOneWidget);
             expect(find.byKey(const Key('rail-active-dot')), findsNothing);
           case SkinRailStyle.pillHighlight:
@@ -193,6 +193,10 @@ void main() {
           .widget<Container>(find.byKey(const Key('book-bare-cover')));
       final decoration = cover.decoration as BoxDecoration;
       expect(decoration.boxShadow, equals(spec.coverShadow));
+      // Editorial covers keep the medium radius (6), not the 2px card step.
+      expect(spec.radiusMedium, 6);
+      expect(decoration.borderRadius,
+          BorderRadius.circular(spec.radiusMedium));
       expect(decoration.border, isNull);
       expect(tester.takeException(), isNull);
     });
