@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -18,8 +19,29 @@ import 'package:rbwa/features/annotation/providers/selection_provider.dart';
 /// Fake repository: renders a real-proportioned A4 RGBA page (400x565)
 /// without touching Rust.
 class _FakeRepo extends ReaderRepository {
+  _FakeRepo({
+    this.bitmapWidth,
+    this.bitmapHeight,
+    this.pageWidth = 400,
+    this.pageHeight = 565,
+  });
+
+  /// Fixed rendered bitmap pixels (a clamped bitmap). When omitted, the
+  /// bitmap follows the requested zoom and DPR like the Rust renderer.
+  final int? bitmapWidth;
+  final int? bitmapHeight;
+  final int pageWidth;
+  final int pageHeight;
+
   /// The zoom factors requested from the Rust renderer, in call order.
   final List<double> renderedZooms = [];
+
+  final Map<int, Completer<void>> _gates = {};
+
+  /// Hold [page]'s render (0-indexed) until [releasePage] is called.
+  void blockPage(int page) => _gates[page] = Completer<void>();
+
+  void releasePage(int page) => _gates.remove(page)?.complete();
 
   @override
   Future<rust.PageRenderResult> renderPage(
@@ -29,10 +51,17 @@ class _FakeRepo extends ReaderRepository {
     double dpiScale,
   ) async {
     renderedZooms.add(zoom);
-    const w = 400, h = 565;
+    final gate = _gates[page];
+    if (gate != null) await gate.future;
+    final w = bitmapWidth ??
+        (pageWidth * zoom * dpiScale).round().clamp(1, 1 << 20);
+    final h = bitmapHeight ??
+        (pageHeight * zoom * dpiScale).round().clamp(1, 1 << 20);
     return rust.PageRenderResult(
       width: w,
       height: h,
+      pageWidth: pageWidth.toDouble(),
+      pageHeight: pageHeight.toDouble(),
       rgba: Uint8List(w * h * 4),
       error: null,
     );
@@ -239,6 +268,105 @@ void main() {
       expect(repo.renderedZooms, isNot(contains(1.0)),
           reason: 'user zoom alone must not drive page rendering');
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('unclamped bitmap keeps the true page geometry', (tester) async {
+    final repo = _FakeRepo();
+    await tester.runAsync(() async {
+      await tester.pumpWidget(_appMid(ViewMode.single, repo: repo));
+      await tester.pump();
+      await Future.delayed(const Duration(milliseconds: 300));
+      await tester.pump();
+      for (var i = 0; i < 10; i++) {
+        await tester.pump();
+        await Future.delayed(const Duration(milliseconds: 50));
+      }
+      final container = ProviderScope.containerOf(
+          tester.element(find.byType(PdfPageScroll)));
+      expect(container.read(pageHeightProvider), closeTo(565, 1e-6));
+      expect(container.read(pageWidthProvider), closeTo(400, 1e-6));
+      expect(container.read(viewerProvider).currentPage, 10);
+      final scrollable =
+          tester.state<ScrollableState>(find.byType(Scrollable).first);
+      expect(scrollable.position.pixels, closeTo(9 * (565 + kPageGap), 1.0));
+      final pageSize = tester.getSize(find.byType(RawImage).first);
+      expect(pageSize.width, closeTo(400, 1.0));
+      expect(pageSize.height, closeTo(565, 1.0));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('clamped bitmap keeps the true page geometry and scroll stride',
+      (tester) async {
+    // The Rust 40MP cap can return a bitmap much smaller than requested. The
+    // page must still display, place, and scroll at its true point size.
+    final repo = _FakeRepo(
+      bitmapWidth: 100,
+      bitmapHeight: 141,
+      pageWidth: 400,
+      pageHeight: 565,
+    );
+    await tester.runAsync(() async {
+      await tester.pumpWidget(_appMid(ViewMode.single, repo: repo));
+      await tester.pump();
+      await Future.delayed(const Duration(milliseconds: 300));
+      await tester.pump();
+      for (var i = 0; i < 10; i++) {
+        await tester.pump();
+        await Future.delayed(const Duration(milliseconds: 50));
+      }
+      final container = ProviderScope.containerOf(
+          tester.element(find.byType(PdfPageScroll)));
+      expect(container.read(pageHeightProvider), closeTo(565, 1e-6),
+          reason: 'reported physical height must come from the true page size');
+      expect(container.read(pageWidthProvider), closeTo(400, 1e-6),
+          reason: 'reported physical width must come from the true page size');
+      expect(container.read(viewerProvider).currentPage, 10,
+          reason: 'alignment must use the true page height stride');
+      final scrollable =
+          tester.state<ScrollableState>(find.byType(Scrollable).first);
+      expect(scrollable.position.pixels, closeTo(9 * (565 + kPageGap), 1.0),
+          reason: 'stride must not shrink with the clamped bitmap');
+      final pageSize = tester.getSize(find.byType(RawImage).first);
+      expect(pageSize.width, closeTo(400, 1.0),
+          reason: 'display width must be true width × display scale');
+      expect(pageSize.height, closeTo(565, 1.0),
+          reason: 'display height must be true height × display scale');
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('placeholder uses the true page size when a bitmap is clamped',
+      (tester) async {
+    final repo = _FakeRepo(
+      bitmapWidth: 100,
+      bitmapHeight: 141,
+      pageWidth: 400,
+      pageHeight: 565,
+    );
+    repo.blockPage(1);
+    addTearDown(() => repo.releasePage(1));
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+          _app(ViewMode.doubleScroll, zoom: 1.0, repo: repo));
+      await tester.pump();
+      await Future.delayed(const Duration(milliseconds: 300));
+      await tester.pump();
+      for (var i = 0; i < 10; i++) {
+        await tester.pump();
+        await Future.delayed(const Duration(milliseconds: 50));
+      }
+      final placeholders = find.byKey(const Key('page-placeholder'));
+      expect(placeholders, findsWidgets);
+      final size = tester.getSize(placeholders.first);
+      expect(size.width, closeTo(400, 1.0),
+          reason: 'placeholder width must be the true page width');
+      expect(size.height, closeTo(565, 1.0),
+          reason: 'placeholder height must be the true page height');
+      expect(tester.takeException(), isNull);
+      repo.releasePage(1);
+      await tester.pump();
     });
   });
 

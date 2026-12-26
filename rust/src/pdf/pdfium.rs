@@ -175,11 +175,14 @@ where
     f(doc)
 }
 
-/// Convert a rendered pdfium bitmap into the FFI-friendly struct.
-fn page_bitmap(bitmap: PdfBitmap<'_>) -> PageBitmap {
+/// Convert a rendered pdfium bitmap into the FFI-friendly struct, attaching
+/// the page's true point dimensions (which the pixel cap never changes).
+fn page_bitmap(bitmap: PdfBitmap<'_>, page_w: f64, page_h: f64) -> PageBitmap {
     PageBitmap {
         width: bitmap.width() as u32,
         height: bitmap.height() as u32,
+        page_width: page_w,
+        page_height: page_h,
         rgba: bitmap.as_rgba_bytes(),
     }
 }
@@ -264,7 +267,7 @@ pub fn render_page(page: i64, zoom: f32, dpi_scale: f32) -> AppResult<PageBitmap
 
         let bitmap = pg.render_with_config(&config)?;
 
-        Ok(page_bitmap(bitmap))
+        Ok(page_bitmap(bitmap, f64::from(page_w), f64::from(page_h)))
     })
 }
 
@@ -273,12 +276,14 @@ pub fn render_page(page: i64, zoom: f32, dpi_scale: f32) -> AppResult<PageBitmap
 pub fn thumbnail(page: i64, max_size: u32) -> AppResult<PageBitmap> {
     with_doc(|doc| {
         let pg = doc.pages().get(page as PdfPageIndex)?;
+        let page_w = f64::from(pg.width().value);
+        let page_h = f64::from(pg.height().value);
 
         let config = PdfRenderConfig::new().thumbnail(max_size as i32);
 
         let bitmap = pg.render_with_config(&config)?;
 
-        Ok(page_bitmap(bitmap))
+        Ok(page_bitmap(bitmap, page_w, page_h))
     })
 }
 
@@ -317,13 +322,14 @@ fn render_doc_page_to_width(
     target_width_px: i64,
 ) -> AppResult<PageBitmap> {
     let pg = doc.pages().get(page as PdfPageIndex)?;
-    let page_w = pg.width().value.max(1.0);
-    let scale = (target_width_px.max(64) as f32 / page_w).clamp(0.5, 4.0);
+    let page_w = pg.width().value;
+    let page_h = pg.height().value;
+    let scale = (target_width_px.max(64) as f32 / page_w.max(1.0)).clamp(0.5, 4.0);
     let config = PdfRenderConfig::new()
         .set_target_width((page_w * scale).max(1.0) as i32)
-        .set_target_height((pg.height().value * scale).max(1.0) as i32);
+        .set_target_height((page_h * scale).max(1.0) as i32);
     let bitmap = pg.render_with_config(&config)?;
-    Ok(page_bitmap(bitmap))
+    Ok(page_bitmap(bitmap, f64::from(page_w), f64::from(page_h)))
 }
 
 /// Per-char boxes of one page of an ARBITRARY PDF file (the translated
@@ -488,9 +494,11 @@ pub fn render_thumbnail_file(path: &str, page: i64, max_size: u32) -> AppResult<
     let pdfium = pdfium()?;
     let doc = pdfium.load_pdf_from_file(path, None)?;
     let pg = doc.pages().get(page as PdfPageIndex)?;
+    let page_w = f64::from(pg.width().value);
+    let page_h = f64::from(pg.height().value);
     let config = PdfRenderConfig::new().thumbnail(max_size as i32);
     let bitmap = pg.render_with_config(&config)?;
-    Ok(page_bitmap(bitmap))
+    Ok(page_bitmap(bitmap, page_w, page_h))
 }
 
 /// Renders page [page] (0-indexed) of an arbitrary PDF FILE at [scale]x
@@ -502,12 +510,14 @@ pub fn render_page_file(path: &str, page: i64, scale: f32) -> AppResult<PageBitm
     let pdfium = pdfium()?;
     let doc = pdfium.load_pdf_from_file(path, None)?;
     let pg = doc.pages().get(page as PdfPageIndex)?;
+    let page_w = pg.width().value;
+    let page_h = pg.height().value;
     let scale = scale.max(0.1);
     let config = PdfRenderConfig::new()
-        .set_target_width((pg.width().value * scale).max(1.0) as i32)
-        .set_target_height((pg.height().value * scale).max(1.0) as i32);
+        .set_target_width((page_w * scale).max(1.0) as i32)
+        .set_target_height((page_h * scale).max(1.0) as i32);
     let bitmap = pg.render_with_config(&config)?;
-    Ok(page_bitmap(bitmap))
+    Ok(page_bitmap(bitmap, f64::from(page_w), f64::from(page_h)))
 }
 
 /// Plain text of every page of [path] via an INDEPENDENT document (M6: the

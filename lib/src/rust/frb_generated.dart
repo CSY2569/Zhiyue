@@ -4166,13 +4166,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PageRenderResult dco_decode_page_render_result(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return PageRenderResult(
       width: dco_decode_u_32(arr[0]),
       height: dco_decode_u_32(arr[1]),
-      rgba: dco_decode_list_prim_u_8_strict(arr[2]),
-      error: dco_decode_opt_String(arr[3]),
+      pageWidth: dco_decode_f_64(arr[2]),
+      pageHeight: dco_decode_f_64(arr[3]),
+      rgba: dco_decode_list_prim_u_8_strict(arr[4]),
+      error: dco_decode_opt_String(arr[5]),
     );
   }
 
@@ -5530,11 +5532,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_width = sse_decode_u_32(deserializer);
     var var_height = sse_decode_u_32(deserializer);
+    var var_pageWidth = sse_decode_f_64(deserializer);
+    var var_pageHeight = sse_decode_f_64(deserializer);
     var var_rgba = sse_decode_list_prim_u_8_strict(deserializer);
     var var_error = sse_decode_opt_String(deserializer);
     return PageRenderResult(
       width: var_width,
       height: var_height,
+      pageWidth: var_pageWidth,
+      pageHeight: var_pageHeight,
       rgba: var_rgba,
       error: var_error,
     );
@@ -6815,6 +6821,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_32(self.width, serializer);
     sse_encode_u_32(self.height, serializer);
+    sse_encode_f_64(self.pageWidth, serializer);
+    sse_encode_f_64(self.pageHeight, serializer);
     sse_encode_list_prim_u_8_strict(self.rgba, serializer);
     sse_encode_opt_String(self.error, serializer);
   }

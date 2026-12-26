@@ -1091,6 +1091,14 @@ class PageRenderResult {
   final int width;
   final int height;
 
+  /// True page width in points (PDF points; image books: original pixels).
+  /// Independent of the rendered bitmap size; a pixel-cap clamp only
+  /// reduces [width]/[height], never these geometry values.
+  final double pageWidth;
+
+  /// True page height in points; see [PageRenderResult::page_width].
+  final double pageHeight;
+
   /// RGBA pixels, row-major, length = width * height * 4.
   final Uint8List rgba;
   final String? error;
@@ -1098,13 +1106,20 @@ class PageRenderResult {
   const PageRenderResult({
     required this.width,
     required this.height,
+    required this.pageWidth,
+    required this.pageHeight,
     required this.rgba,
     this.error,
   });
 
   @override
   int get hashCode =>
-      width.hashCode ^ height.hashCode ^ rgba.hashCode ^ error.hashCode;
+      width.hashCode ^
+      height.hashCode ^
+      pageWidth.hashCode ^
+      pageHeight.hashCode ^
+      rgba.hashCode ^
+      error.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1113,6 +1128,8 @@ class PageRenderResult {
           runtimeType == other.runtimeType &&
           width == other.width &&
           height == other.height &&
+          pageWidth == other.pageWidth &&
+          pageHeight == other.pageHeight &&
           rgba == other.rgba &&
           error == other.error;
 }

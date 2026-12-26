@@ -199,6 +199,10 @@ void main() {
     expect(r.error, isNull, reason: 'render image: ${r.error}');
     expect(r.width, 8, reason: 'must render the image, not the PDF');
     expect(r.height, 8);
+    // An image book's true page size is its original pixel size in points.
+    expect(r.pageWidth, 8, reason: 'image page width must stay the source width');
+    expect(r.pageHeight, 8,
+        reason: 'image page height must stay the source height');
 
     await rust.closeBook(storedPath: imported.book!.storedPath);
     expect(await rust.deleteBook(id: imported.book!.id), 1);

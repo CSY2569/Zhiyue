@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -913,7 +912,7 @@ class _PageItem extends ConsumerStatefulWidget {
 }
 
 class _PageItemState extends ConsumerState<_PageItem> {
-  ui.Image? _image;
+  CachedPageBitmap? _image;
   double? _lastReportedHeight;
   double? _lastReportedWidth;
 
@@ -924,9 +923,7 @@ class _PageItemState extends ConsumerState<_PageItem> {
   List<TextAnnotation>? _lastPageAnns;
 
   /// The zoom actually used to render `_image` (quantized to a cache tier).
-  /// Used to recover the page's physical size; kept with the image so a stale
-  /// bitmap (while a new tier loads) is measured with its own render zoom
-  /// instead of the new one -- preventing size jumps / overlaps on zoom change.
+  /// The render tier of the current bitmap (used for sharpening only).
   double _imageRenderZoom = 1.0;
   // True while a sharpen re-render (stage 2) is in flight.
   bool _sharpening = false;
@@ -988,19 +985,17 @@ class _PageItemState extends ConsumerState<_PageItem> {
     // 0.5 tier (the display height = physical × zoom is computed at use).
     // Runs asynchronously (never during build).
     if (widget.onPageHeightKnown != null && img != null) {
-      final physicalH = img.height / (renderZoom * widget.dpiScale);
-      if (physicalH != _lastReportedHeight) {
-        _lastReportedHeight = physicalH;
-        widget.onPageHeightKnown!(physicalH);
+      if (img.pageHeight != _lastReportedHeight) {
+        _lastReportedHeight = img.pageHeight;
+        widget.onPageHeightKnown!(img.pageHeight);
       }
     }
     // The physical width feeds the placeholder width of not-yet-loaded pages
     // in the double modes (a zero-width placeholder shifts the spread row).
     if (widget.onPageWidthKnown != null && img != null) {
-      final physicalW = img.width / (renderZoom * widget.dpiScale);
-      if (physicalW != _lastReportedWidth) {
-        _lastReportedWidth = physicalW;
-        widget.onPageWidthKnown!(physicalW);
+      if (img.pageWidth != _lastReportedWidth) {
+        _lastReportedWidth = img.pageWidth;
+        widget.onPageWidthKnown!(img.pageWidth);
       }
     }
   }
@@ -1010,8 +1005,9 @@ class _PageItemState extends ConsumerState<_PageItem> {
   /// exact display resolution so the page stays crisp (FEATURES 3.6.2).
   void _maybeSharpen(double displayW) {
     if (_image == null || _sharpening) return;
-    final image = _image!;
-    final pagePtW = image.width / (_imageRenderZoom * widget.dpiScale);
+    final cached = _image!;
+    final image = cached.image;
+    final pagePtW = cached.pageWidth;
     // Pixels needed to display the page 1:1 on screen.
     final neededPx = displayW * widget.dpiScale;
     if (neededPx <= image.width * 1.02) return; // already sharp enough
@@ -1063,11 +1059,11 @@ class _PageItemState extends ConsumerState<_PageItem> {
       );
     }
 
-    final image = _image!;
-    // Recover the page's physical size in logical pixels from the rendered
-    // bitmap (which was rendered at `_imageRenderZoom × dpiScale`).
-    final pagePtW = image.width / (_imageRenderZoom * widget.dpiScale);
-    final pagePtH = image.height / (_imageRenderZoom * widget.dpiScale);
+    final cached = _image!;
+    final image = cached.image;
+    // True page geometry in points, independent of the rendered bitmap size.
+    final pagePtW = cached.pageWidth;
+    final pagePtH = cached.pageHeight;
 
     // Display at physical size × display scale -- no clamping ("不要给文档内层
     // 设置大小限制"); the parent centers the page so zoom is scale-from-center.

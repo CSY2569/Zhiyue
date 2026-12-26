@@ -779,6 +779,12 @@ pub struct OpenBookResult {
 pub struct PageRenderResult {
     pub width: u32,
     pub height: u32,
+    /// True page width in points (PDF points; image books: original pixels).
+    /// Independent of the rendered bitmap size; a pixel-cap clamp only
+    /// reduces [width]/[height], never these geometry values.
+    pub page_width: f64,
+    /// True page height in points; see [PageRenderResult::page_width].
+    pub page_height: f64,
     /// RGBA pixels, row-major, length = width * height * 4.
     pub rgba: Vec<u8>,
     pub error: Option<String>,
@@ -1124,6 +1130,8 @@ fn render_task_error(e: tokio::task::JoinError) -> PageRenderResult {
     PageRenderResult {
         width: 0,
         height: 0,
+        page_width: 0.0,
+        page_height: 0.0,
         rgba: Vec::new(),
         error: Some(format!("渲染任务失败: {e}")),
     }
@@ -1135,12 +1143,16 @@ fn page_render_result(result: AppResult<PageBitmap>) -> PageRenderResult {
         Ok(bmp) => PageRenderResult {
             width: bmp.width,
             height: bmp.height,
+            page_width: bmp.page_width,
+            page_height: bmp.page_height,
             rgba: bmp.rgba,
             error: None,
         },
         Err(e) => PageRenderResult {
             width: 0,
             height: 0,
+            page_width: 0.0,
+            page_height: 0.0,
             rgba: Vec::new(),
             error: Some(e.to_string()),
         },

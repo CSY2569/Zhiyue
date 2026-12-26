@@ -4417,11 +4417,15 @@ impl SseDecode for crate::api::PageRenderResult {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_width = <u32>::sse_decode(deserializer);
         let mut var_height = <u32>::sse_decode(deserializer);
+        let mut var_pageWidth = <f64>::sse_decode(deserializer);
+        let mut var_pageHeight = <f64>::sse_decode(deserializer);
         let mut var_rgba = <Vec<u8>>::sse_decode(deserializer);
         let mut var_error = <Option<String>>::sse_decode(deserializer);
         return crate::api::PageRenderResult {
             width: var_width,
             height: var_height,
+            page_width: var_pageWidth,
+            page_height: var_pageHeight,
             rgba: var_rgba,
             error: var_error,
         };
@@ -5708,6 +5712,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::PageRenderResult {
         [
             self.width.into_into_dart().into_dart(),
             self.height.into_into_dart().into_dart(),
+            self.page_width.into_into_dart().into_dart(),
+            self.page_height.into_into_dart().into_dart(),
             self.rgba.into_into_dart().into_dart(),
             self.error.into_into_dart().into_dart(),
         ]
@@ -7000,6 +7006,8 @@ impl SseEncode for crate::api::PageRenderResult {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <u32>::sse_encode(self.width, serializer);
         <u32>::sse_encode(self.height, serializer);
+        <f64>::sse_encode(self.page_width, serializer);
+        <f64>::sse_encode(self.page_height, serializer);
         <Vec<u8>>::sse_encode(self.rgba, serializer);
         <Option<String>>::sse_encode(self.error, serializer);
     }

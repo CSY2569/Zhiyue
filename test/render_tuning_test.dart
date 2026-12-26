@@ -23,6 +23,8 @@ class _CountingRepo extends ReaderRepository {
     return rust.PageRenderResult(
       width: w,
       height: h,
+      pageWidth: w.toDouble(),
+      pageHeight: h.toDouble(),
       rgba: Uint8List(w * h * 4),
       error: null,
     );

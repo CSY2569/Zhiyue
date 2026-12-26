@@ -19,6 +19,23 @@ typedef _CacheKey = ({
   double dpiScale,
 });
 
+/// A decoded page bitmap plus the page's true point size reported by Rust.
+///
+/// [image]'s pixel dimensions are only the rendered bitmap (the pixel cap may
+/// have shrunk it); [pageWidth] / [pageHeight] are the true page geometry
+/// used for display, placeholders, scroll stride, and sharpening.
+class CachedPageBitmap {
+  const CachedPageBitmap({
+    required this.image,
+    required this.pageWidth,
+    required this.pageHeight,
+  });
+
+  final ui.Image image;
+  final double pageWidth;
+  final double pageHeight;
+}
+
 /// LRU bitmap cache for rendered PDF pages (TECH_ROADMAP §3.1).
 ///
 /// Pages are rendered at a resolution that follows the user zoom, quantized
@@ -42,14 +59,14 @@ typedef _CacheKey = ({
 /// releases the pixels once the last widget stops referencing it.
 class BitmapCache {
   BitmapCache(this._repo, {int? byteBudget})
-      : _cache = LruCache<_CacheKey, ui.Image>(
+      : _cache = LruCache<_CacheKey, CachedPageBitmap>(
           maxEntries: _maxEntries,
           maxBytes: byteBudget ?? defaultByteBudget(),
-          sizeOf: (_, image) => image.width * image.height * 4,
+          sizeOf: (_, page) => page.image.width * page.image.height * 4,
         );
 
   final ReaderRepository _repo;
-  final LruCache<_CacheKey, ui.Image> _cache;
+  final LruCache<_CacheKey, CachedPageBitmap> _cache;
 
   /// Decoded-page memory budget. Mobile gets a smaller window than desktop:
   /// the same ~9MB A4 bitmap competes with the OCR models' working set there.
@@ -62,7 +79,7 @@ class BitmapCache {
   // same page/tier before the first finishes share one Rust render (the
   // ListView re-layout from the scroll-alignment fix can otherwise fan out
   // many `_PageItem` loads for the same page at once).
-  final Map<_CacheKey, Future<ui.Image?>> _pending = {};
+  final Map<_CacheKey, Future<CachedPageBitmap?>> _pending = {};
 
   static const int _maxEntries = 20;
   static const double _minZoom = 0.5;
@@ -110,7 +127,7 @@ class BitmapCache {
   /// same key share a single in-flight render. [maxZoom] bounds the tier
   /// (default 4.0); pass the calibrated maximum where physical 400% is
   /// possible.
-  Future<ui.Image?> getOrFetch({
+  Future<CachedPageBitmap?> getOrFetch({
     required int bookId,
     required int page,
     required double zoom,
@@ -155,12 +172,12 @@ class BitmapCache {
 
   /// Queues one render and returns its result. Only one render runs at a
   /// time; the next one is chosen by priority, then FIFO.
-  Future<ui.Image?> _enqueue(
+  Future<CachedPageBitmap?> _enqueue(
     _CacheKey key,
     int priority,
-    Future<ui.Image?> Function() task,
+    Future<CachedPageBitmap?> Function() task,
   ) {
-    final completer = Completer<ui.Image?>();
+    final completer = Completer<CachedPageBitmap?>();
     final job = _QueuedRender(priority, _queueSeq++, () async {
       try {
         completer.complete(await task());
@@ -194,7 +211,7 @@ class BitmapCache {
     });
   }
 
-  Future<ui.Image?> _render(
+  Future<CachedPageBitmap?> _render(
     _CacheKey key,
     int bookId,
     int page,
@@ -206,13 +223,21 @@ class BitmapCache {
       final result =
           await _repo.renderPage(bookId, page, renderZoom, dpiScale);
       if (result.error != null || result.rgba.isEmpty) return null;
+      // The page's true size comes from the renderer, never from the bitmap:
+      // a pixel-cap clamp only affects how sharp the bitmap is.
+      if (!(result.pageWidth > 0) || !(result.pageHeight > 0)) return null;
 
       final image =
           await decodeRgbaImage(result.width, result.height, result.rgba);
       if (image == null) return null;
 
-      _cache.put(key, image);
-      return image;
+      final cached = CachedPageBitmap(
+        image: image,
+        pageWidth: result.pageWidth,
+        pageHeight: result.pageHeight,
+      );
+      _cache.put(key, cached);
+      return cached;
     } catch (_) {
       return null;
     }

@@ -11,6 +11,13 @@
 pub struct PageBitmap {
     pub width: u32,
     pub height: u32,
+    /// True page width in points, independent of the rendered bitmap size.
+    /// PDF pages report their point width; image books report their original
+    /// pixel width (pixels treated as points). The pixel cap may shrink the
+    /// bitmap, but never this value.
+    pub page_width: f64,
+    /// True page height in points; see [PageBitmap::page_width].
+    pub page_height: f64,
     /// RGBA, row-major, length = width * height * 4.
     pub rgba: Vec<u8>,
 }

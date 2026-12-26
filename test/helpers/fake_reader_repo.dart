@@ -24,6 +24,8 @@ class FakeReaderRepository extends ReaderRepository {
     this.hasText = false,
     this.pageWidth = 400,
     this.pageHeight = 565,
+    this.bitmapWidth,
+    this.bitmapHeight,
   });
 
   final rust.OpenBookResult openBookResult;
@@ -31,8 +33,13 @@ class FakeReaderRepository extends ReaderRepository {
   final List<CharBox> charBoxes;
   final List<OutlineEntry> outlineEntries;
   final bool hasText;
+  /// True page size reported by the renderer (points).
   final int pageWidth;
   final int pageHeight;
+  /// Rendered bitmap pixels, when they differ from the true page size (e.g.
+  /// the Rust pixel cap clamped it). Defaults to the true page size.
+  final int? bitmapWidth;
+  final int? bitmapHeight;
 
   /// Paths passed to [openBook], in call order.
   final opened = <String>[];
@@ -50,12 +57,18 @@ class FakeReaderRepository extends ReaderRepository {
   /// Calls made to [saveProgress], in call order.
   final saves = <({int bookId, int page, double zoom, String viewMode})>[];
 
-  rust.PageRenderResult _bitmap() => rust.PageRenderResult(
-        width: pageWidth,
-        height: pageHeight,
-        rgba: Uint8List(pageWidth * pageHeight * 4),
-        error: null,
-      );
+  rust.PageRenderResult _bitmap() {
+    final w = bitmapWidth ?? pageWidth;
+    final h = bitmapHeight ?? pageHeight;
+    return rust.PageRenderResult(
+      width: w,
+      height: h,
+      pageWidth: pageWidth.toDouble(),
+      pageHeight: pageHeight.toDouble(),
+      rgba: Uint8List(w * h * 4),
+      error: null,
+    );
+  }
 
   @override
   Future<rust.OpenBookResult> openBook(String storedPath) async {

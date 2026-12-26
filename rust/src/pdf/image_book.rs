@@ -71,6 +71,8 @@ pub fn render_image(_page: i64, zoom: f32, dpi_scale: f32) -> AppResult<PageBitm
         Ok(PageBitmap {
             width: w,
             height: h,
+            page_width: src_w,
+            page_height: src_h,
             rgba: resized.to_rgba8().into_raw(),
         })
     })
@@ -98,6 +100,8 @@ pub fn thumbnail_image(_page: i64, max_size: u32) -> AppResult<PageBitmap> {
         Ok(PageBitmap {
             width: tw,
             height: th,
+            page_width: f64::from(w),
+            page_height: f64::from(h),
             rgba: resized.to_rgba8().into_raw(),
         })
     })
@@ -135,13 +139,18 @@ mod tests {
 
         let full = render_image(0, 1.0, 1.0).unwrap();
         assert_eq!((full.width, full.height), (2, 2));
+        // True page size is the original image size in points, independent of
+        // the rendered bitmap dimensions.
+        assert_eq!((full.page_width, full.page_height), (2.0, 2.0));
         assert_eq!(full.rgba.len(), 2 * 2 * 4);
 
         // Zoom doubles the size; thumbnails cap the longest side.
         let zoomed = render_image(0, 2.0, 1.0).unwrap();
         assert_eq!((zoomed.width, zoomed.height), (4, 4));
+        assert_eq!((zoomed.page_width, zoomed.page_height), (2.0, 2.0));
         let thumb = thumbnail_image(0, 1).unwrap();
         assert_eq!((thumb.width, thumb.height), (1, 1));
+        assert_eq!((thumb.page_width, thumb.page_height), (2.0, 2.0));
 
         // Rendering before open errors clearly.
         assert!(close_image(&path_str));
