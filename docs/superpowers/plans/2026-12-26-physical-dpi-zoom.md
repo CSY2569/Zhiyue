@@ -1192,7 +1192,7 @@ Expected: 新增 K=2 测试失败（仍然按 zoom=1 渲染）。
 
 1. 顶层 build 读取 `displayScale = ref.watch(readerDisplayScaleProvider)`、`maxRenderScale = ref.watch(readerMaxRenderScaleProvider)`；替换所有 `state.zoom` 几何用法；`effectiveRenderDpi(dpr, displayScale)`。
 2. `_SingleScroll`、`_DoubleScroll`、`_DoublePageFlip`、`_PageItem` 的 `zoom` 字段改名为 `displayScale`，并增加 `maxRenderScale`。
-3. `_PageItem` 的量化、`getOrFetch`、`_maybeSharpen` 最大档全部传 `maxRenderScale`；缓存/渲染几何仍按 `image.width / (renderZoom × dpiScale)` 反推 point 尺寸。
+3. `_PageItem` 的量化、`getOrFetch`、`_maybeSharpen` 最大档全部传 `maxRenderScale`；缓存/渲染几何使用 Rust 返回的真实 `pageWidth` / `pageHeight`，位图像素尺寸只影响清晰度（40 MP 上限不改变页面显示尺寸）。
 4. 用 `_readerGeometryProvider` 替换原先只听 `(bookId, zoom, mode)` 的 `_realignSub`；在回调中使用 `next.scale`。`_pageHeightSub`、`_currentStride` 等都改读/接收 `displayScale`。保留同时监听 pageHeight 的现有逻辑。
 5. `pageHeightProvider` 初始值不要再用 `800 / 1.2`；使用 A4 物理高度约 `841.89`。其他 1.2 基准默认值一并去掉。
 6. 输入滚动/对齐计算全部以 `displayScale` 为准，点击/捏合仍修改 ViewerState 的物理 zoom。

@@ -19,6 +19,9 @@ typedef _CacheKey = ({
   double dpiScale,
 });
 
+/// Render tier cap used when the caller does not pass a calibrated maximum.
+const double _defaultMaxRenderZoom = 4.0;
+
 /// A decoded page bitmap plus the page's true point size reported by Rust.
 ///
 /// [image]'s pixel dimensions are only the rendered bitmap (the pixel cap may
@@ -42,7 +45,8 @@ class CachedPageBitmap {
 /// UP to 0.5 steps (0.5x / 1.0x / 1.5x / 2.0x / ... / 4.0x): zooming in
 /// re-renders at a higher resolution so the page stays sharp (FEATURES 3.6.2
 /// "页面高 DPI canvas 渲染 + 文本层，缩放不模糊"), zooming out keeps the
-/// coarser tier.
+/// coarser tier. The calibrated upper bound wins: when it is not on the 0.5
+/// grid, the top tier is that bound itself rather than the next half step.
 ///
 /// Rounding UP matters: the old nearest-tier rounding rendered the default
 /// 1.2x zoom at 1.0x and then immediately re-rendered at 1.5x to become
@@ -107,17 +111,22 @@ class BitmapCache {
   int get bytes => _cache.bytes;
 
   /// Quantizes a zoom factor UP to a 0.5 step within [0.5, maxZoom]
-  /// ([maxZoom] defaults to 4.0). Callers that need physical 400% pass the
-  /// calibrated maximum from `readerMaxRenderScaleProvider`.
+  /// ([maxZoom] defaults to 4.0). A non-finite or below-floor [maxZoom] uses
+  /// the 0.5 floor. Callers that need physical 400% pass the calibrated
+  /// maximum from `readerMaxRenderScaleProvider`.
   /// Multiple zooms sharing a tier reuse the same cached bitmap, and the
   /// bitmap is never smaller than the display needs (so the sharpen pass is
   /// a no-op for the common case).
-  static double quantizeZoom(double zoom, {double maxZoom = 4.0}) {
+  static double quantizeZoom(
+    double zoom, {
+    double maxZoom = _defaultMaxRenderZoom,
+  }) {
     final q = (zoom * 2).ceil() / 2;
     // A calibration can produce a max below the 0.5 floor (e.g. lppi ~ 6 gives
-    // 4.0 * k < 0.5). `clamp` throws when lowerLimit > upperLimit, so keep the
-    // upper bound at least the floor and stay on the lowest tier instead.
-    final upper = maxZoom < _minZoom ? _minZoom : maxZoom;
+    // 4.0 * k < 0.5), and an invalid calibration could make it non-finite.
+    // `clamp` throws when lowerLimit > upperLimit, so keep the upper bound at
+    // least the floor and stay on the lowest tier instead.
+    final upper = maxZoom.isFinite && maxZoom >= _minZoom ? maxZoom : _minZoom;
     return q.clamp(_minZoom, upper);
   }
 
@@ -132,7 +141,7 @@ class BitmapCache {
     required int page,
     required double zoom,
     required double dpiScale,
-    double maxZoom = 4.0,
+    double maxZoom = _defaultMaxRenderZoom,
     int priority = 1,
   }) async {
     final renderZoom = quantizeZoom(zoom, maxZoom: maxZoom);

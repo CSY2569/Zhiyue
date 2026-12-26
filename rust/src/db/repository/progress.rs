@@ -103,19 +103,7 @@ pub fn restore_for_scale(
             "SELECT book_id, page, zoom, view_mode, updated_at, zoom_basis \
              FROM reading_progress WHERE book_id = ?1",
             params![book_id],
-            |row| {
-                let mode: String = row.get(3)?;
-                Ok((
-                    ReadingProgress {
-                        book_id: row.get(0)?,
-                        page: row.get(1)?,
-                        zoom: row.get(2)?,
-                        view_mode: ViewMode::from_db_str(&mode).unwrap_or(ViewMode::Single),
-                        updated_at: row.get(4)?,
-                    },
-                    row.get(5)?,
-                ))
-            },
+            |row| Ok((row_to_progress(row)?, row.get(5)?)),
         )
         .optional()?;
 
@@ -125,11 +113,16 @@ pub fn restore_for_scale(
     };
     if basis == 1 {
         let next = (progress.zoom / scale_factor).clamp(0.1, 4.0);
-        tx.execute(
+        let changed = tx.execute(
             "UPDATE reading_progress SET zoom = ?1, zoom_basis = 2 \
              WHERE book_id = ?2 AND zoom_basis = 1",
             params![next, book_id],
         )?;
+        if changed != 1 {
+            return Err(AppError::Internal(
+                "legacy progress update changed no rows".into(),
+            ));
+        }
         progress.zoom = next;
     }
     tx.commit()?;
@@ -247,6 +240,33 @@ mod tests {
         assert!(err.to_string().contains("injected failure"), "{err}");
 
         // The conversion rolled back: no half-state (converted zoom, old basis).
+        let (zoom, basis): (f64, i64) = conn
+            .query_row(
+                "SELECT zoom, zoom_basis FROM reading_progress WHERE book_id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert!((zoom - 2.4).abs() < 1e-9);
+        assert_eq!(basis, 1);
+    }
+
+    #[test]
+    fn restore_errors_when_the_legacy_update_changes_no_rows() {
+        let conn = conn();
+        insert_legacy(&conn, 2.4);
+        conn.execute_batch(
+            "CREATE TRIGGER ignore_legacy_basis BEFORE UPDATE ON reading_progress \
+             BEGIN SELECT RAISE(IGNORE); END;",
+        )
+        .unwrap();
+
+        let err = restore_for_scale(&conn, 1, 1.5).unwrap_err();
+        assert!(
+            err.to_string().contains("changed no rows"),
+            "unexpected error: {err}"
+        );
+
         let (zoom, basis): (f64, i64) = conn
             .query_row(
                 "SELECT zoom, zoom_basis FROM reading_progress WHERE book_id = 1",

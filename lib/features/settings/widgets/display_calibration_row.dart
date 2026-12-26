@@ -38,10 +38,12 @@ class DisplayCalibrationRow extends ConsumerWidget {
       // window_manager may not be available (tests, unsupported platforms);
       // the page still opens, just without the full-screen view.
     }
-    try {
-      await windowManager.setFullScreen(true);
-    } catch (_) {
-      // Ignore: the calibration page remains usable in the normal window.
+    if (wasFullScreen != null) {
+      try {
+        await windowManager.setFullScreen(true);
+      } catch (_) {
+        // Ignore: the calibration page remains usable in the normal window.
+      }
     }
     try {
       if (!context.mounted) return;
@@ -78,7 +80,8 @@ class DisplayCalibrationRow extends ConsumerWidget {
             ),
           ),
           OutlinedButton.icon(
-            onPressed: () => _open(context),
+            key: const Key('calibration-open'),
+            onPressed: state.ready ? () => _open(context) : null,
             icon: const Icon(LucideIcons.ruler, size: 16),
             label: const Text('校准…'),
           ),

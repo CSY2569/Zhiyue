@@ -90,11 +90,12 @@ class PlatformMonitorMetricsSource implements MonitorMetricsSource {
 
 /// Persists per-monitor manual multipliers.
 ///
-/// An absent or malformed document is not an error: [loadOverrides] returns an
-/// empty map for it, matching the calibrated "no override" state. A read
-/// failure is different and must be observable: [loadOverrides] throws
-/// [DisplayCalibrationLoadException] so callers never mistake "could not read
-/// the saved overrides" for "there are no saved overrides".
+/// A document with an unsupported version is unreadable: [loadOverrides]
+/// throws [DisplayCalibrationLoadException] so a later save cannot replace
+/// data written by a newer version. An absent or otherwise malformed document
+/// still returns an empty map, matching the calibrated "no override" state. A
+/// read failure is different and must be observable too: callers never mistake
+/// "could not read the saved overrides" for "there are no saved overrides".
 abstract class DisplayCalibrationStore {
   Future<Map<String, double>> loadOverrides();
 
@@ -131,6 +132,7 @@ class SettingsDisplayCalibrationStore implements DisplayCalibrationStore {
   final SettingsRepository _settings;
 
   static const _key = 'reader_display_calibration_v1';
+  static const _documentVersion = 1;
 
   @override
   Future<Map<String, double>> loadOverrides() async {
@@ -156,7 +158,7 @@ class SettingsDisplayCalibrationStore implements DisplayCalibrationStore {
       overrides[entry.key] = multiplier;
     }
     final encoded = jsonEncode({
-      'version': 1,
+      'version': _documentVersion,
       'overrides': {
         for (final entry in overrides.entries)
           entry.key: {'multiplier': entry.value},
@@ -186,7 +188,16 @@ class SettingsDisplayCalibrationStore implements DisplayCalibrationStore {
       return const {};
     }
     if (decoded is! Map) return const {};
-    if (decoded['version'] != 1) return const {};
+    final version = decoded['version'];
+    if (version != null && version != _documentVersion) {
+      // A future version may change the document shape. Do not collapse it to
+      // an empty map: the next save would overwrite data this build does not
+      // understand.
+      throw DisplayCalibrationLoadException(
+        UnsupportedError('unsupported calibration document version $version'),
+      );
+    }
+    if (version == null) return const {};
     final overrides = decoded['overrides'];
     if (overrides is! Map) return const {};
 
@@ -280,8 +291,7 @@ class DisplayCalibrationController
       final next = {..._overrides, id: multiplier};
       if (!await _persistOverrides(next)) return false;
       _overrides = next;
-      if (!mounted) return true;
-      state = state.copyWith(multiplier: multiplier, manualOverride: true);
+      _syncCurrentMonitor(id, multiplier: multiplier, manualOverride: true);
       return true;
     });
   }
@@ -297,10 +307,33 @@ class DisplayCalibrationController
       final next = {..._overrides}..remove(id);
       if (!await _persistOverrides(next)) return false;
       _overrides = next;
-      if (!mounted) return true;
-      state = state.copyWith(multiplier: 1.0, manualOverride: false);
+      _syncCurrentMonitor(id, multiplier: 1.0, manualOverride: false);
       return true;
     });
+  }
+
+  /// Applies a committed write to [writtenMonitorId], unless the window moved
+  /// to another monitor while the write was in flight. In that case the new
+  /// monitor keeps its own auto/override state; reading the freshly committed
+  /// map catches an override that was already saved for it.
+  void _syncCurrentMonitor(
+    String writtenMonitorId, {
+    required double multiplier,
+    required bool manualOverride,
+  }) {
+    if (!mounted) return;
+    final currentId = state.monitorId ?? 'default';
+    if (currentId == writtenMonitorId) {
+      state = state.copyWith(
+        multiplier: multiplier,
+        manualOverride: manualOverride,
+      );
+      return;
+    }
+    state = state.copyWith(
+      multiplier: _overrides[currentId] ?? 1.0,
+      manualOverride: _overrides.containsKey(currentId),
+    );
   }
 
   Future<void> _initialize() async {

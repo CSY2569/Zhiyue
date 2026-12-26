@@ -62,6 +62,16 @@ void main() {
       expect(BitmapCache.quantizeZoom(1.0, maxZoom: 0.1), 0.5);
       expect(BitmapCache.quantizeZoom(0.1, maxZoom: 0.25), 0.5);
     });
+
+    test('a non-finite maxZoom uses the 0.5 floor', () {
+      expect(BitmapCache.quantizeZoom(1.0, maxZoom: double.nan), 0.5);
+      expect(BitmapCache.quantizeZoom(1.0, maxZoom: double.infinity), 0.5);
+    });
+
+    test('an off-grid maxZoom is itself the top tier', () {
+      expect(BitmapCache.quantizeZoom(9.0, maxZoom: 5.2), 5.2);
+      expect(BitmapCache.quantizeZoom(5.1, maxZoom: 5.2), 5.2);
+    });
   });
 
   test('a DPR change does not reuse one page/zoom-tier bitmap', () async {

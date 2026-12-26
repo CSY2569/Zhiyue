@@ -61,6 +61,72 @@ void main() {
     expect(c.state.multiplier, 0.98);
   });
 
+  test(
+    'a save does not apply the old monitor after the window moves',
+    () async {
+      final a = const MonitorMetrics(
+        id: 'a',
+        logicalWidth: 2560,
+        logicalHeight: 1440,
+      );
+      final b = const MonitorMetrics(
+        id: 'b',
+        logicalWidth: 2048,
+        logicalHeight: 1280,
+      );
+      final source = FakeMonitorMetricsSource(a);
+      final store = _GatedSaveStore({'a': 1.02, 'b': 0.98});
+      final c = DisplayCalibrationController(source: source, store: store);
+      await c.initialize();
+
+      final save = c.saveManualMultiplier(1.05);
+      await store.saveStarted.future;
+      source.metrics = b;
+      await c.refreshIfReady();
+      expect(c.state.monitorId, 'b');
+
+      store.saveGate.complete();
+      expect(await save, isTrue);
+      expect(store.overrides, {'a': 1.05, 'b': 0.98});
+      expect(c.state.monitorId, 'b');
+      expect(c.state.multiplier, 0.98);
+      expect(c.state.manualOverride, isTrue);
+    },
+  );
+
+  test(
+    'a clear does not apply the old monitor after the window moves',
+    () async {
+      final a = const MonitorMetrics(
+        id: 'a',
+        logicalWidth: 2560,
+        logicalHeight: 1440,
+      );
+      final b = const MonitorMetrics(
+        id: 'b',
+        logicalWidth: 2048,
+        logicalHeight: 1280,
+      );
+      final source = FakeMonitorMetricsSource(a);
+      final store = _GatedSaveStore({'a': 1.02, 'b': 0.98});
+      final c = DisplayCalibrationController(source: source, store: store);
+      await c.initialize();
+
+      final clear = c.clearManualMultiplier();
+      await store.saveStarted.future;
+      source.metrics = b;
+      await c.refreshIfReady();
+      expect(c.state.monitorId, 'b');
+
+      store.saveGate.complete();
+      expect(await clear, isTrue);
+      expect(store.overrides, {'b': 0.98});
+      expect(c.state.monitorId, 'b');
+      expect(c.state.multiplier, 0.98);
+      expect(c.state.manualOverride, isTrue);
+    },
+  );
+
   test('saves and clears the manual multiplier', () async {
     final source = FakeMonitorMetricsSource(
       const MonitorMetrics(id: 'a', logicalWidth: 2560, logicalHeight: 1440),
@@ -413,6 +479,26 @@ void main() {
     expect(c.state.manualOverride, isFalse);
   });
 
+  test('an unsupported calibration document version blocks writes', () async {
+    final settings = _ControlledSettings(
+      seed: {_storeKey: '{"version":2,"overrides":{"a":{"multiplier":1.02}}}'},
+    );
+    final source = FakeMonitorMetricsSource(
+      const MonitorMetrics(id: 'a', logicalWidth: 2560, logicalHeight: 1440),
+    );
+    final c = DisplayCalibrationController(
+      source: source,
+      store: SettingsDisplayCalibrationStore(settings),
+    );
+    await c.initialize();
+    expect(c.state.ready, isTrue);
+    expect(c.state.manualOverride, isFalse);
+
+    expect(await c.saveManualMultiplier(1.05), isFalse);
+    expect(await c.clearManualMultiplier(), isFalse);
+    expect(settings.writes, isEmpty);
+  });
+
   group('SettingsDisplayCalibrationStore', () {
     test('round-trips valid overrides as versioned JSON', () async {
       final settings = FakeSettings();
@@ -435,17 +521,23 @@ void main() {
     });
 
     test('corrupt JSON falls back to an empty map', () async {
-      for (final raw in [
-        'not-json',
-        '[]',
-        '{"version":1,"overrides":[]}',
-        '{"version":2,"overrides":{"a":{"multiplier":1.02}}}',
-      ]) {
+      for (final raw in ['not-json', '[]', '{"version":1,"overrides":[]}']) {
         final store = SettingsDisplayCalibrationStore(
           FakeSettings({_storeKey: raw}),
         );
         expect(await store.loadOverrides(), isEmpty, reason: raw);
       }
+    });
+
+    test('an unsupported document version is unreadable', () async {
+      final settings = FakeSettings({
+        _storeKey: '{"version":2,"overrides":{"a":{"multiplier":1.02}}}',
+      });
+      final store = SettingsDisplayCalibrationStore(settings);
+      await expectLater(
+        store.loadOverrides(),
+        throwsA(isA<DisplayCalibrationLoadException>()),
+      );
     });
 
     test(
@@ -517,6 +609,21 @@ void main() {
       }
     });
   });
+}
+
+/// [FakeDisplayCalibrationStore] that holds saves open until released.
+class _GatedSaveStore extends FakeDisplayCalibrationStore {
+  _GatedSaveStore([super.overrides]);
+
+  final Completer<void> saveStarted = Completer<void>();
+  final Completer<void> saveGate = Completer<void>();
+
+  @override
+  Future<void> saveOverrides(Map<String, double> value) async {
+    if (!saveStarted.isCompleted) saveStarted.complete();
+    await saveGate.future;
+    await super.saveOverrides(value);
+  }
 }
 
 /// [FakeDisplayCalibrationStore] whose load is held open until released.

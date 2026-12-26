@@ -36,8 +36,16 @@ class _DisplayCalibrationPageState
     super.initState();
     final state = ref.read(displayCalibrationProvider);
     _baseLppi = state.baseLppi;
-    _multiplier = state.multiplier;
+    _multiplier = _clampStoredMultiplier(state.multiplier);
     _useAuto = !state.manualOverride;
+  }
+
+  /// A hand-edited or legacy override can sit outside the slider's range.
+  /// Start the view at the supported value so the reference line and the
+  /// slider above it describe the same effective PPI.
+  double _clampStoredMultiplier(double value) {
+    if (!value.isFinite) return 1.0;
+    return value.clamp(_minMultiplier, _maxMultiplier).toDouble();
   }
 
   void _nudge(double factor) {

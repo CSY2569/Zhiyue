@@ -152,17 +152,22 @@ fn has_column(conn: &Connection, table: &str, column: &str) -> AppResult<bool> {
     Ok(false)
 }
 
-/// Whether [table] exists in this database.
+/// Whether [table] exists in this database. Query errors are propagated so a
+/// migration can never record a new version after failing to inspect the
+/// schema.
 ///
 /// Guards migrations that must touch a table some focused migration tests
 /// build partial databases without; production always runs `SCHEMA_SQL` first.
-fn has_table(conn: &Connection, table: &str) -> bool {
-    conn.query_row(
+fn has_table(conn: &Connection, table: &str) -> AppResult<bool> {
+    match conn.query_row(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1",
         rusqlite::params![table],
         |_| Ok(()),
-    )
-    .is_ok()
+    ) {
+        Ok(()) => Ok(true),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(false),
+        Err(error) => Err(error.into()),
+    }
 }
 
 /// Migration gate: `SCHEMA_SQL` always reflects the latest schema (new
@@ -337,7 +342,8 @@ fn migrate_body(conn: &Connection) -> AppResult<()> {
     // v13: existing progress rows are legacy until they are first opened.
     // Guard the table because some focused migration tests build partial
     // databases; production always runs SCHEMA_SQL first.
-    if has_table(conn, "reading_progress") && !has_column(conn, "reading_progress", "zoom_basis")? {
+    if has_table(conn, "reading_progress")? && !has_column(conn, "reading_progress", "zoom_basis")?
+    {
         conn.execute_batch(
             "ALTER TABLE reading_progress ADD COLUMN \
              zoom_basis INTEGER NOT NULL DEFAULT 1;",
@@ -404,6 +410,24 @@ mod tests {
         )
         .unwrap();
         conn
+    }
+
+    #[test]
+    fn has_table_reports_existence_as_a_result() {
+        let conn = v2_db();
+        assert!(has_table(&conn, "ai_threads").unwrap());
+        assert!(!has_table(&conn, "missing_table").unwrap());
+    }
+
+    #[test]
+    fn has_table_propagates_query_errors() {
+        let path =
+            std::env::temp_dir().join(format!("rbwa_corrupt_schema_{}.db", std::process::id()));
+        std::fs::write(&path, b"not a sqlite database").unwrap();
+        let conn = Connection::open(&path).expect("sqlite opens the file lazily");
+        assert!(has_table(&conn, "anything").is_err());
+        drop(conn);
+        std::fs::remove_file(&path).ok();
     }
 
     #[test]

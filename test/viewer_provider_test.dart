@@ -5,8 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:rbwa/data/repositories/library_repository.dart';
 import 'package:rbwa/data/repositories/reader_repository.dart';
+import 'package:rbwa/features/reader/providers/display_calibration.dart';
 import 'package:rbwa/features/reader/providers/viewer_provider.dart';
 import 'package:rbwa/features/reader/zoom_levels.dart';
+import 'package:rbwa/platform/display_metrics.dart';
 import 'package:rbwa/src/rust/api.dart' as rust;
 import 'package:rbwa/src/rust/models/book.dart';
 import 'package:rbwa/src/rust/models/progress.dart';
@@ -162,6 +164,45 @@ void main() {
     addTearDown(container.dispose);
     await container.read(viewerProvider.notifier).openBook(1);
     expect(reader.restoreCalls.single.scaleFactor, closeTo(1.5, 1e-9));
+  });
+
+  test('openBook refreshes a changed K before restoring progress', () async {
+    final reader = _reader();
+    final source = FakeMonitorMetricsSource(
+      const MonitorMetrics(
+        id: 'a',
+        logicalWidth: 2560,
+        logicalHeight: 1440,
+        physicalWidthMm: 600,
+        physicalHeightMm: 340,
+      ),
+    );
+    final container = ProviderContainer(overrides: [
+      monitorMetricsSourceProvider.overrideWithValue(source),
+      displayCalibrationStoreProvider.overrideWithValue(
+        FakeDisplayCalibrationStore(),
+      ),
+      readerRepositoryProvider.overrideWithValue(reader),
+      libraryRepositoryProvider
+          .overrideWithValue(FakeLibraryRepository(book: _book(BookType.pdf))),
+    ]);
+    addTearDown(container.dispose);
+    final calibration = container.read(displayCalibrationProvider.notifier);
+    await calibration.initialize();
+    final firstK = container.read(displayCalibrationProvider).k;
+
+    source.metrics = const MonitorMetrics(
+      id: 'b',
+      logicalWidth: 1920,
+      logicalHeight: 1080,
+      physicalWidthMm: 600,
+      physicalHeightMm: 340,
+    );
+    await container.read(viewerProvider.notifier).openBook(1);
+
+    final movedK = container.read(displayCalibrationProvider).k;
+    expect(movedK, isNot(closeTo(firstK, 1e-6)));
+    expect(reader.restoreCalls.single.scaleFactor, closeTo(movedK, 1e-9));
   });
 
   test('a progress restore error aborts opening', () async {

@@ -13,6 +13,21 @@ import 'package:rbwa/src/rust/api.dart' as rust;
 
 const MethodChannel _displayChannel = MethodChannel('com.zhiyue/display');
 
+/// Formats a screen_retriever display name for the settings UI.
+///
+/// Windows reports device paths such as `\\.\DISPLAY1`; show the human display
+/// number instead. Empty or unknown names fall back to a position-based label
+/// so the row still identifies the screen.
+String desktopMonitorLabel(String name, int index) {
+  final trimmed = name.trim();
+  if (trimmed.startsWith(r'\\.\')) {
+    final match = RegExp(r'^DISPLAY(\d+)$').firstMatch(trimmed.substring(4));
+    if (match != null) return '显示器 ${match.group(1)}';
+  }
+  if (trimmed.isEmpty || trimmed == 'unknown') return '显示器 ${index + 1}';
+  return trimmed;
+}
+
 /// Bridges window and display events into one debounced callback for the life
 /// of the process. Registered only once; it never polls while idle.
 final _DisplayChangeBridge _displayChangeBridge = _DisplayChangeBridge();
@@ -91,6 +106,10 @@ class DesktopPlatformHost extends PlatformHost {
       final List<Display> displays = await screenRetriever.getAllDisplays();
       if (displays.isEmpty) return null;
       final Rect windowBounds = await windowManager.getBounds();
+      // screen_retriever exposes the work-area origin, not the full monitor
+      // origin. Windows constrains normal windows to the work area, so this
+      // selects the right display in ordinary layouts; unusual multi-taskbar
+      // layouts need a native monitor query when Windows DPI support lands.
       final List<Rect> displayBounds = [
         for (final display in displays)
           Rect.fromLTWH(
@@ -115,7 +134,7 @@ class DesktopPlatformHost extends PlatformHost {
       final String name = display.name?.trim() ?? '';
       return MonitorMetrics(
         id: id.isEmpty ? 'display-$index' : id,
-        label: name.isEmpty ? 'Display $index' : name,
+        label: desktopMonitorLabel(name, index),
         logicalWidth: display.size.width,
         logicalHeight: display.size.height,
       );

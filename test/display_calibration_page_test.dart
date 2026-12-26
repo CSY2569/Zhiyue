@@ -299,6 +299,17 @@ void main() {
     expect(find.text('校准…'), findsOneWidget);
   });
 
+  testWidgets('row disables calibration until the display is detected', (
+    tester,
+  ) async {
+    await _pumpRow(tester, const DisplayCalibrationState());
+
+    final button = tester.widget<OutlinedButton>(
+      find.byKey(const Key('calibration-open')),
+    );
+    expect(button.onPressed, isNull);
+  });
+
   testWidgets('row shows automatic and manual labels', (tester) async {
     await _pumpRow(tester, readyCalibrationState(k: 1.0));
     expect(find.text('Test Display · 自动 ≈72 PPI'), findsOneWidget);
@@ -325,6 +336,29 @@ void main() {
 
     await _pumpRow(tester, readyCalibrationState(k: 1.0));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a stored multiplier outside the slider range is clamped', (
+    tester,
+  ) async {
+    _useDesktopView(tester);
+    final container = ProviderContainer(
+      overrides: [
+        displayCalibrationProvider.overrideWith(
+          (ref) => DisplayCalibrationController.seeded(
+            readyCalibrationState(
+              k: 1.0,
+            ).copyWith(multiplier: 5.0, manualOverride: true),
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await _openCalibration(tester, container);
+
+    expect(find.text('当前有效约 288 PPI'), findsOneWidget);
+    expect(tester.widget<Slider>(find.byType(Slider)).value, 4.0);
   });
 
   testWidgets('row enters full screen for calibration and restores it', (
@@ -361,6 +395,31 @@ void main() {
       [true, false],
     );
   });
+
+  testWidgets(
+    'row does not enter full screen when the prior state cannot be read',
+    (tester) async {
+      _useDesktopView(tester);
+      final calls = <MethodCall>[];
+      _setWindowManagerHandler((call) async {
+        calls.add(call);
+        if (call.method == 'isFullScreen') {
+          throw PlatformException(code: 'unavailable');
+        }
+        return null;
+      });
+
+      await _pumpRow(tester, readyCalibrationState(k: 1.0));
+      await tester.tap(find.text('校准…'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(_referenceLine), findsOneWidget);
+      expect(calls.where((call) => call.method == 'setFullScreen'), isEmpty);
+
+      await tester.tap(find.byKey(const Key('calibration-cancel')));
+      await tester.pumpAndSettle();
+    },
+  );
 
   testWidgets(
     'row still opens calibration when window control is unavailable',
