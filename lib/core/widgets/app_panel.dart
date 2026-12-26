@@ -5,8 +5,15 @@ import 'package:rbwa/core/theme/app_skin.dart';
 /// Unified panel surface: 16 radius, `surfaceContainerLow` fill, hairline
 /// border and the shared panel shadow.
 ///
-/// The shadow lives on the outer [DecoratedBox] so the inner [ClipRRect] does
-/// not clip it; the child is clipped to the rounded shape.
+/// The shadow and fill live on the outer [DecoratedBox] so the inner
+/// [ClipRRect] does not clip them; the child is clipped to the rounded shape.
+///
+/// The hairline is painted as a **foreground** decoration inside the clip, not
+/// on the background fill. Opaque children (the reader sidebars and AI panel
+/// fill themselves with `surfaceContainerLow`) would otherwise cover a
+/// background border completely. Keeping the transparent [Material] inside the
+/// foreground decoration also means the hairline stays above any ink the child
+/// paints.
 ///
 /// The child sits on a transparent [Material] inside the clip, so tappable
 /// descendants ([ListTile], [InkWell], ...) get an ink surface and satisfy
@@ -33,21 +40,26 @@ class AppPanel extends StatelessWidget {
     final theme = Theme.of(context);
     final spec = theme.extension<SkinSpec>();
     final r = BorderRadius.circular(radius ?? spec?.panelRadius ?? 16);
+    final borderColor = spec?.hairline ?? theme.colorScheme.outlineVariant;
+
+    Widget content = Material(type: MaterialType.transparency, child: child);
+    if (border) {
+      content = DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: r,
+          border: Border.all(color: borderColor),
+        ),
+        child: content,
+      );
+    }
     return DecoratedBox(
       decoration: BoxDecoration(
         color: color ?? theme.colorScheme.surfaceContainerLow,
         borderRadius: r,
-        border: border
-            ? Border.all(
-                color: spec?.hairline ?? theme.colorScheme.outlineVariant,
-              )
-            : null,
         boxShadow: shadow ? (spec?.panelShadow ?? const <BoxShadow>[]) : const [],
       ),
-      child: ClipRRect(
-        borderRadius: r,
-        child: Material(type: MaterialType.transparency, child: child),
-      ),
+      child: ClipRRect(borderRadius: r, child: content),
     );
   }
 }

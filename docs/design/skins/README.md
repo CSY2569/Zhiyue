@@ -123,6 +123,6 @@ scripts/render_skin_screenshots.sh
 
 - 截图 harness：`flutter test --no-pub scripts/visual/skin_screenshots_test.dart` → 2 tests passed，
   生成 12 张 PNG。
-- 全量：`flutter analyze --no-pub` → 0 issues；`flutter test --no-pub` → 541 passed。
+- 全量：`flutter analyze --no-pub` → 0 issues；`flutter test --no-pub` → 542 passed。
 - Rust：本轮（最终复核修复轮）未改动 Rust，未重新运行 `cargo test`；此前记录为
   `cargo test --manifest-path rust/Cargo.toml --locked` → 160 passed / 12 ignored。

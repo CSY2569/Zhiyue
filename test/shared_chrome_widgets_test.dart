@@ -298,10 +298,46 @@ void main() {
       final decoration = decorated.decoration as BoxDecoration;
       expect(decoration.borderRadius, BorderRadius.circular(16));
       expect(decoration.color, theme.colorScheme.surfaceContainerLow);
-      final border = decoration.border! as Border;
+      // Fill and shadow stay on the background layer; the hairline moved to a
+      // foreground decoration so opaque children cannot cover it.
+      expect(decoration.border, isNull);
+      expect(decoration.boxShadow, spec.panelShadow);
+
+      final foreground = tester.widget<DecoratedBox>(
+        find.byWidgetPredicate(
+          (w) =>
+              w is DecoratedBox &&
+              w.position == DecorationPosition.foreground,
+        ),
+      );
+      final borderDecoration = foreground.decoration as BoxDecoration;
+      final border = borderDecoration.border! as Border;
       expect(border.top.color, spec.hairline);
       expect(border.top.width, 1);
-      expect(decoration.boxShadow, spec.panelShadow);
+      expect(borderDecoration.borderRadius, BorderRadius.circular(16));
+      // The foreground layer is inside the clip and above the opaque child.
+      expect(
+        find.ancestor(
+          of: find.byType(ColoredBox),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is DecoratedBox &&
+                w.position == DecorationPosition.foreground,
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.ancestor(
+          of: find.byWidgetPredicate(
+            (w) =>
+                w is DecoratedBox &&
+                w.position == DecorationPosition.foreground,
+          ),
+          matching: find.byType(ClipRRect),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('child is clipped to the rounded shape', (tester) async {
@@ -350,6 +386,18 @@ void main() {
       expect(decoration.borderRadius, BorderRadius.circular(8));
       expect(decoration.border, isNull);
       expect(decoration.boxShadow, isEmpty);
+      // border: false removes the foreground hairline decoration entirely.
+      expect(
+        find.descendant(
+          of: panel,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is DecoratedBox &&
+                w.position == DecorationPosition.foreground,
+          ),
+        ),
+        findsNothing,
+      );
     });
   });
 }
