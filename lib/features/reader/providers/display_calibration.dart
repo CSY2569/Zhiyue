@@ -213,19 +213,22 @@ class DisplayCalibrationController
   }) : this._(source, store);
 
   DisplayCalibrationController._(this._source, this._store)
-    : super(const DisplayCalibrationState());
+    : _overridesReadable = _store == null,
+      super(const DisplayCalibrationState());
 
   /// A controller around a fixed state, for tests and screens that seed the
   /// calibration rather than reading the platform.
   DisplayCalibrationController.seeded(super.state)
     : _source = null,
-      _store = null;
+      _store = null,
+      _overridesReadable = true;
 
   final MonitorMetricsSource? _source;
   final DisplayCalibrationStore? _store;
   Future<void>? _initialization;
   Map<String, double> _overrides = const {};
-  bool _overridesReadable = true;
+  bool _overridesReadable;
+  Future<void> _writeQueue = Future<void>.value();
 
   static const _queryTimeout = Duration(milliseconds: 700);
 
@@ -271,14 +274,16 @@ class DisplayCalibrationController
   /// previously saved overrides could not be read, or the write failed.
   Future<bool> saveManualMultiplier(double multiplier) async {
     if (!multiplier.isFinite || multiplier <= 0) return false;
-    final id = state.monitorId ?? 'default';
-    if (!await _ensureOverridesLoaded()) return false;
-    final next = {..._overrides, id: multiplier};
-    if (!await _persistOverrides(next)) return false;
-    _overrides = next;
-    if (!mounted) return true;
-    state = state.copyWith(multiplier: multiplier, manualOverride: true);
-    return true;
+    return _serializeWrite(() async {
+      if (!await _ensureOverridesLoaded()) return false;
+      final id = state.monitorId ?? 'default';
+      final next = {..._overrides, id: multiplier};
+      if (!await _persistOverrides(next)) return false;
+      _overrides = next;
+      if (!mounted) return true;
+      state = state.copyWith(multiplier: multiplier, manualOverride: true);
+      return true;
+    });
   }
 
   /// Removes the current monitor's manual multiplier.
@@ -286,14 +291,16 @@ class DisplayCalibrationController
   /// Returns false without changing the state when the previously saved
   /// overrides could not be read or the write failed.
   Future<bool> clearManualMultiplier() async {
-    final id = state.monitorId ?? 'default';
-    if (!await _ensureOverridesLoaded()) return false;
-    final next = {..._overrides}..remove(id);
-    if (!await _persistOverrides(next)) return false;
-    _overrides = next;
-    if (!mounted) return true;
-    state = state.copyWith(multiplier: 1.0, manualOverride: false);
-    return true;
+    return _serializeWrite(() async {
+      if (!await _ensureOverridesLoaded()) return false;
+      final id = state.monitorId ?? 'default';
+      final next = {..._overrides}..remove(id);
+      if (!await _persistOverrides(next)) return false;
+      _overrides = next;
+      if (!mounted) return true;
+      state = state.copyWith(multiplier: 1.0, manualOverride: false);
+      return true;
+    });
   }
 
   Future<void> _initialize() async {
@@ -327,12 +334,24 @@ class DisplayCalibrationController
   }
 
   /// Returns whether the override map can be trusted as the on-disk document.
-  /// When the initial load failed, retry it once before allowing a write; if
-  /// it still fails, refuse to write over data we could not read.
+  /// A write must never rewrite the stored document before a successful read:
+  /// join initialization if it is still in flight, then retry the load once if
+  /// the initial read failed. If the document still cannot be read, refuse to
+  /// write over data we could not read.
   Future<bool> _ensureOverridesLoaded() async {
-    if (_overridesReadable) return true;
     final store = _store;
     if (store == null) return true;
+    if (!state.ready) {
+      try {
+        await ensureReady();
+      } catch (_) {
+        return false;
+      }
+    }
+    // Never persist from uninitialized state: the stored document has not been
+    // read yet, and writing an empty map would delete other monitors' entries.
+    if (!state.ready) return false;
+    if (_overridesReadable) return true;
     try {
       _overrides = await store.loadOverrides();
       _overridesReadable = true;
@@ -351,6 +370,14 @@ class DisplayCalibrationController
     } catch (_) {
       return false;
     }
+  }
+
+  /// Runs save/clear one at a time so overlapping writes build on each other's
+  /// committed map instead of racing and dropping an entry.
+  Future<bool> _serializeWrite(Future<bool> Function() write) {
+    final result = _writeQueue.then((_) => write());
+    _writeQueue = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
   }
 
   DisplayCalibrationState _stateFor(MonitorMetrics? metrics) {

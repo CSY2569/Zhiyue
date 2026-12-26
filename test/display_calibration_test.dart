@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -72,6 +73,117 @@ void main() {
     expect(c.state.manualOverride, isTrue);
     expect(await c.clearManualMultiplier(), isTrue);
     expect(store.overrides.containsKey('a'), isFalse);
+    expect(c.state.manualOverride, isFalse);
+    expect(c.state.multiplier, 1.0);
+  });
+
+  test(
+    'a save before initialization loads stored overrides before writing',
+    () async {
+      final source = FakeMonitorMetricsSource(
+        const MonitorMetrics(id: 'a', logicalWidth: 2560, logicalHeight: 1440),
+      );
+      final store = FakeDisplayCalibrationStore({'b': 0.98, 'c': 1.01});
+      final c = DisplayCalibrationController(source: source, store: store);
+      expect(c.state.ready, isFalse);
+
+      expect(await c.saveManualMultiplier(1.05), isTrue);
+
+      expect(store.overrides, {'b': 0.98, 'c': 1.01, 'a': 1.05});
+      expect(store.loads, 1);
+      expect(c.state.ready, isTrue);
+      expect(c.state.monitorId, 'a');
+      expect(c.state.manualOverride, isTrue);
+      expect(c.state.multiplier, 1.05);
+    },
+  );
+
+  test(
+    'a clear before initialization loads stored overrides before writing',
+    () async {
+      final source = FakeMonitorMetricsSource(
+        const MonitorMetrics(id: 'a', logicalWidth: 2560, logicalHeight: 1440),
+      );
+      final store = FakeDisplayCalibrationStore({'a': 1.02, 'b': 0.98});
+      final c = DisplayCalibrationController(source: source, store: store);
+      expect(c.state.ready, isFalse);
+
+      expect(await c.clearManualMultiplier(), isTrue);
+
+      expect(store.overrides, {'b': 0.98});
+      expect(store.loads, 1);
+      expect(c.state.ready, isTrue);
+      expect(c.state.monitorId, 'a');
+      expect(c.state.manualOverride, isFalse);
+      expect(c.state.multiplier, 1.0);
+    },
+  );
+
+  test(
+    'a save before initialization refuses to write when the load fails',
+    () async {
+      final source = FakeMonitorMetricsSource(
+        const MonitorMetrics(id: 'a', logicalWidth: 2560, logicalHeight: 1440),
+      );
+      final store = FakeDisplayCalibrationStore({'a': 1.02, 'b': 0.98})
+        ..loadError = StateError('settings read failed');
+      final c = DisplayCalibrationController(source: source, store: store);
+
+      expect(await c.saveManualMultiplier(1.05), isFalse);
+
+      expect(store.saves, 0);
+      expect(store.overrides, {'a': 1.02, 'b': 0.98});
+      expect(c.state.ready, isTrue);
+      expect(c.state.manualOverride, isFalse);
+      expect(c.state.multiplier, 1.0);
+    },
+  );
+
+  test('a save joins in-flight initialization before writing', () async {
+    final source = FakeMonitorMetricsSource(
+      const MonitorMetrics(id: 'a', logicalWidth: 2560, logicalHeight: 1440),
+    );
+    final store = _GatedLoadStore({'b': 0.98});
+    final c = DisplayCalibrationController(source: source, store: store);
+
+    final initialization = c.initialize();
+    final save = c.saveManualMultiplier(1.05);
+    await Future<void>.delayed(Duration.zero);
+    // The startup read is still pending, so nothing may be written yet.
+    expect(c.state.ready, isFalse);
+    expect(store.saves, 0);
+    expect(store.overrides, {'b': 0.98});
+
+    store.loadGate.complete();
+    await initialization;
+    expect(await save, isTrue);
+    expect(store.overrides, {'b': 0.98, 'a': 1.05});
+    expect(c.state.ready, isTrue);
+    expect(c.state.monitorId, 'a');
+    expect(c.state.manualOverride, isTrue);
+    expect(c.state.multiplier, 1.05);
+  });
+
+  test('overlapping save and clear are written one at a time', () async {
+    final source = FakeMonitorMetricsSource(
+      const MonitorMetrics(id: 'a', logicalWidth: 2560, logicalHeight: 1440),
+    );
+    final store = _SlowSaveStore({'b': 0.98});
+    final c = DisplayCalibrationController(source: source, store: store);
+    await c.initialize();
+
+    final save = c.saveManualMultiplier(1.05);
+    final clear = c.clearManualMultiplier();
+    await Future<void>.delayed(Duration.zero);
+    expect(store.saves, 0);
+    expect(store.maxInFlight, 1);
+
+    store.saveGate.complete();
+    expect(await save, isTrue);
+    expect(await clear, isTrue);
+    expect(store.maxInFlight, 1);
+    expect(store.saves, 2);
+    expect(store.overrides, {'b': 0.98});
     expect(c.state.manualOverride, isFalse);
     expect(c.state.multiplier, 1.0);
   });
@@ -405,6 +517,41 @@ void main() {
       }
     });
   });
+}
+
+/// [FakeDisplayCalibrationStore] whose load is held open until released.
+class _GatedLoadStore extends FakeDisplayCalibrationStore {
+  _GatedLoadStore([super.overrides]);
+
+  final Completer<void> loadGate = Completer<void>();
+
+  @override
+  Future<Map<String, double>> loadOverrides() async {
+    await loadGate.future;
+    return super.loadOverrides();
+  }
+}
+
+/// [FakeDisplayCalibrationStore] that holds its first save open so overlapping
+/// writes would show up as concurrent calls.
+class _SlowSaveStore extends FakeDisplayCalibrationStore {
+  _SlowSaveStore([super.overrides]);
+
+  final Completer<void> saveGate = Completer<void>();
+  int inFlight = 0;
+  int maxInFlight = 0;
+
+  @override
+  Future<void> saveOverrides(Map<String, double> value) async {
+    inFlight++;
+    if (inFlight > maxInFlight) maxInFlight = inFlight;
+    try {
+      if (saves == 0) await saveGate.future;
+      await super.saveOverrides(value);
+    } finally {
+      inFlight--;
+    }
+  }
 }
 
 /// [FakeSettings] with injectable read/write failures and write return value.
