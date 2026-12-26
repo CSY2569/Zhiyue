@@ -180,8 +180,9 @@ P1 组件读取方式：`final spec = Theme.of(context).extension<SkinSpec>()!;`
 - 文档：PRODUCT（外观设置）、README、THIRD_PARTY（字体子集）。
 - 测试：全量 330 + 新增；修改 `settings_reading_theme_test` 中因切换语义变化而失效的断言。
 
-**P3 状态（2026-12-26）**：已完成。三套皮肤 × 浅/深的书库与设置页截图、可复现截图
-harness 与手动验收清单见 [`docs/design/skins/README.md`](../../design/skins/README.md)。
+**P3 状态（2026-12-26）**：已完成。三套皮肤 × 浅/深的书库与设置页截图按仓库约定
+仅本地生成（`build/screenshots/`，不入库），可复现截图 harness 与手动验收清单见
+[`docs/design/skins/README.md`](../../design/skins/README.md)。
 最终门禁：`flutter analyze` 0 issues、`flutter test` 496 通过、`cargo test` 160 通过 / 12 忽略。
 
 ## 7. 测试计划

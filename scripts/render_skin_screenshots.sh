@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Render the app-skin screenshots (P3) and publish them to docs/design/skins/.
+# Render the app-skin screenshots (P3) into build/screenshots/.
+# The PNGs are never committed -- repository convention (README「仓库约定」).
 #
 # The harness loads four fonts. ZhiYueSerif ships with the app; the other
 # three are read from the dev machine and are not added to the bundle here:
@@ -198,23 +199,19 @@ rm -f build/screenshots/library-*.png build/screenshots/settings-*.png
 "$FLUTTER_BIN" test --no-pub scripts/visual/skin_screenshots_test.dart
 
 # ---------------------------------------------------------------------------
-# Publish the 12 PNGs (build/ is gitignored; docs/design/skins/ is committed)
+# The 12 PNGs stay in build/screenshots/ (gitignored): screenshots are never
+# committed by repository convention (README「仓库约定」).
 # ---------------------------------------------------------------------------
 
-mkdir -p docs/design/skins
-count=0
 for page in library settings; do
   for skin in editorial graphite warm; do
     for brightness in light dark; do
       name="$page-$skin-$brightness.png"
-      src="build/screenshots/$name"
-      if [[ ! -f "$src" ]]; then
-        die "Expected screenshot $src was not produced."
+      if [[ ! -f "build/screenshots/$name" ]]; then
+        die "Expected screenshot build/screenshots/$name was not produced."
       fi
-      cp "$src" "docs/design/skins/$name"
-      count=$((count + 1))
     done
   done
 done
 
-note "Copied $count screenshots to docs/design/skins/."
+note "Screenshots written to build/screenshots/ (not committed by design)."

@@ -107,6 +107,9 @@ app.*.map.json
 /screenshot/
 /screenshots/
 
+# Skin acceptance screenshots are generated locally (docs/design/skins/README.md).
+/docs/design/skins/*.png
+
 # Local env files
 .env
 .env.local

@@ -1,7 +1,9 @@
 # 应用皮肤截图与手动验收
 
 三套皮肤 —— **A 纸本编辑（默认）**、**B 石墨工具**、**C 暖纸手账** —— 各提供浅色 / 深色
-两套界面。本目录保存 12 张可复现的验收截图和手动验收清单；设计规格见
+两套界面。本目录保存手动验收清单与截图生成说明；12 张验收截图按仓库约定
+（[README「仓库约定」](../../../README.md#仓库约定)：截图永不提交）只保留在本地
+`build/screenshots/`，不进入版本库。设计规格见
 [`docs/superpowers/specs/2026-12-25-app-skins-design.md`](../../superpowers/specs/2026-12-25-app-skins-design.md)。
 
 截图由 [`scripts/visual/skin_screenshots_test.dart`](../../../scripts/visual/skin_screenshots_test.dart)
@@ -10,14 +12,14 @@
 
 ## 截图清单
 
-| 页面 | 皮肤 | 浅色 | 深色 |
+| 页面 | 皮肤 | 浅色（`build/screenshots/`） | 深色（`build/screenshots/`） |
 |---|---|---|---|
-| 书库 `LibraryPage` | A 纸本编辑 | [library-editorial-light.png](library-editorial-light.png) | [library-editorial-dark.png](library-editorial-dark.png) |
-| 书库 `LibraryPage` | B 石墨工具 | [library-graphite-light.png](library-graphite-light.png) | [library-graphite-dark.png](library-graphite-dark.png) |
-| 书库 `LibraryPage` | C 暖纸手账 | [library-warm-light.png](library-warm-light.png) | [library-warm-dark.png](library-warm-dark.png) |
-| 设置 `SettingsPage` | A 纸本编辑 | [settings-editorial-light.png](settings-editorial-light.png) | [settings-editorial-dark.png](settings-editorial-dark.png) |
-| 设置 `SettingsPage` | B 石墨工具 | [settings-graphite-light.png](settings-graphite-light.png) | [settings-graphite-dark.png](settings-graphite-dark.png) |
-| 设置 `SettingsPage` | C 暖纸手账 | [settings-warm-light.png](settings-warm-light.png) | [settings-warm-dark.png](settings-warm-dark.png) |
+| 书库 `LibraryPage` | A 纸本编辑 | `library-editorial-light.png` | `library-editorial-dark.png` |
+| 书库 `LibraryPage` | B 石墨工具 | `library-graphite-light.png` | `library-graphite-dark.png` |
+| 书库 `LibraryPage` | C 暖纸手账 | `library-warm-light.png` | `library-warm-dark.png` |
+| 设置 `SettingsPage` | A 纸本编辑 | `settings-editorial-light.png` | `settings-editorial-dark.png` |
+| 设置 `SettingsPage` | B 石墨工具 | `settings-graphite-light.png` | `settings-graphite-dark.png` |
+| 设置 `SettingsPage` | C 暖纸手账 | `settings-warm-light.png` | `settings-warm-dark.png` |
 
 覆盖内容：
 
@@ -37,8 +39,8 @@ scripts/render_skin_screenshots.sh
 ```
 
 - 脚本定位 Flutter SDK、Noto Sans SC、Lucide 与 MaterialIcons 字体，运行
-  `flutter test --no-pub scripts/visual/skin_screenshots_test.dart`，先输出到
-  `build/screenshots/`，再把 12 张 PNG 复制到本目录。
+  `flutter test --no-pub scripts/visual/skin_screenshots_test.dart`，输出到
+  `build/screenshots/`（本目录只保留清单，不复制 PNG——截图永不提交）。
 - 字体路径可用环境变量覆盖：`ZHIYUE_SANS_FONT`（Noto Sans SC）、
   `ZHIYUE_LUCIDE_FONT`、`ZHIYUE_MATERIAL_FONT`；`ZHIYUE_NOTO_TTC` 可指定提取源
   （默认 `/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc`）。脚本会打印实际使用的路径。
