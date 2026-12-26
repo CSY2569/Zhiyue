@@ -72,7 +72,7 @@ class _NavPillButtonState extends State<NavPillButton> {
       padding: widget.label != null
           ? const EdgeInsets.symmetric(horizontal: 12)
           : EdgeInsets.zero,
-      child: Center(child: content),
+      child: Center(widthFactor: 1, child: content),
     );
     if (interactive) {
       touchable = Material(

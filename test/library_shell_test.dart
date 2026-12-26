@@ -48,6 +48,15 @@ void main() {
     // Four home pills in one row: title + library / AI / search.
     final pills = find.byType(NavPillButton);
     expect(pills, findsNWidgets(4));
+    // The title pill must shrink-wrap so all four stay on the title row.
+    final rowTop = tester.getTopLeft(pills.at(0)).dy;
+    for (var i = 1; i < 4; i++) {
+      expect(
+        tester.getTopLeft(pills.at(i)).dy,
+        rowTop,
+        reason: 'home pills should all sit on the title row',
+      );
+    }
     final titlePill = find.ancestor(
       of: find.text('我的书库'),
       matching: find.byType(NavPillButton),

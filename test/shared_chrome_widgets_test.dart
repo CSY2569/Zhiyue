@@ -151,6 +151,74 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('focus-ring')), findsNothing);
     });
+
+    testWidgets('label pill shrink-wraps so four pills stay on one row',
+        (tester) async {
+      const available = 400.0;
+      await tester.pumpWidget(host(
+        SizedBox(
+          width: available,
+          child: Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            children: [
+              NavPillButton(
+                label: '我的书库',
+                emphasizeTitle: true,
+                onPressed: () {},
+              ),
+              NavPillButton(
+                icon: LucideIcons.library,
+                tooltip: '书库',
+                selected: true,
+                onPressed: () {},
+              ),
+              NavPillButton(
+                icon: LucideIcons.sparkles,
+                tooltip: 'AI 对话',
+                onPressed: () {},
+              ),
+              NavPillButton(
+                icon: LucideIcons.search,
+                tooltip: '全文搜索',
+                onPressed: () {},
+              ),
+            ],
+          ),
+        ),
+      ));
+
+      final pills = find.byType(NavPillButton);
+      expect(pills, findsNWidgets(4));
+      final titlePill = find.ancestor(
+        of: find.text('我的书库'),
+        matching: find.byType(NavPillButton),
+      );
+      expect(titlePill, findsOneWidget);
+      final labelRect = tester.getRect(titlePill);
+      expect(labelRect.height, 36);
+      expect(labelRect.width, lessThan(available));
+      expect(
+        tester.getCenter(find.text('我的书库')).dy,
+        closeTo(labelRect.center.dy, 0.01),
+      );
+
+      for (var i = 1; i < 4; i++) {
+        final pill = pills.at(i);
+        final rect = tester.getRect(pill);
+        expect(rect.top, labelRect.top, reason: 'pill $i wrapped to a new row');
+        expect(rect.size, const Size(36, 36));
+        expect(
+          tester
+              .getCenter(find.descendant(
+                of: pill,
+                matching: find.byType(Icon),
+              ))
+              .dy,
+          closeTo(rect.center.dy, 0.01),
+        );
+      }
+    });
   });
 
   group('PageHeader', () {
