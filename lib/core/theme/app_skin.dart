@@ -7,12 +7,6 @@ import 'package:flutter/material.dart';
 /// stays independent.
 enum AppSkin { editorial, graphite, warm }
 
-enum SkinSearchStyle { underline, boxed, pill }
-enum SkinFilterStyle { underlineTabs, pillChips }
-enum SkinRailStyle { textDot, rowHighlight, pillHighlight }
-enum SkinBookTileStyle { bareCover, flatBordered, card }
-enum SkinButtonStyle { outlinePill, solidRounded, solidPill }
-
 AppSkin? parseAppSkin(String raw) {
   for (final s in AppSkin.values) {
     if (s.name == raw) return s;
@@ -187,19 +181,14 @@ class SkinColors {
   );
 }
 
-/// Theme extension carrying the skin's extra tokens (and, for now, the legacy
-/// structural variants Task 6 removes) that a plain Material [ThemeData] cannot
-/// express. Shape tokens are shared across all skins per the unified spec.
+/// Theme extension carrying the skin's extra tokens that a plain Material
+/// [ThemeData] cannot express. Shape tokens are shared across all skins per
+/// the unified spec; there are no per-skin structural variants.
 @immutable
 class SkinSpec extends ThemeExtension<SkinSpec> {
   const SkinSpec({
     required this.skin,
     required this.brightness,
-    required this.searchStyle,
-    required this.filterStyle,
-    required this.railStyle,
-    required this.bookTileStyle,
-    required this.buttonStyle,
     required this.accent,
     required this.onAccent,
     required this.mutedText,
@@ -217,11 +206,6 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
 
   final AppSkin skin;
   final Brightness brightness;
-  final SkinSearchStyle searchStyle;
-  final SkinFilterStyle filterStyle;
-  final SkinRailStyle railStyle;
-  final SkinBookTileStyle bookTileStyle;
-  final SkinButtonStyle buttonStyle;
   final Color accent, onAccent, mutedText, hairline, cardColor;
   final double panelRadius, cardRadius, radiusMedium, radiusSmall;
   final List<BoxShadow> panelShadow, cardShadow, coverShadow;
@@ -232,30 +216,6 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
     return SkinSpec(
       skin: skin,
       brightness: b,
-      searchStyle: switch (skin) {
-        AppSkin.editorial => SkinSearchStyle.underline,
-        AppSkin.graphite => SkinSearchStyle.boxed,
-        AppSkin.warm => SkinSearchStyle.pill,
-      },
-      filterStyle: switch (skin) {
-        AppSkin.warm => SkinFilterStyle.pillChips,
-        _ => SkinFilterStyle.underlineTabs,
-      },
-      railStyle: switch (skin) {
-        AppSkin.editorial => SkinRailStyle.textDot,
-        AppSkin.graphite => SkinRailStyle.rowHighlight,
-        AppSkin.warm => SkinRailStyle.pillHighlight,
-      },
-      bookTileStyle: switch (skin) {
-        AppSkin.editorial => SkinBookTileStyle.bareCover,
-        AppSkin.graphite => SkinBookTileStyle.flatBordered,
-        AppSkin.warm => SkinBookTileStyle.card,
-      },
-      buttonStyle: switch (skin) {
-        AppSkin.editorial => SkinButtonStyle.outlinePill,
-        AppSkin.graphite => SkinButtonStyle.solidRounded,
-        AppSkin.warm => SkinButtonStyle.solidPill,
-      },
       accent: t.accent,
       onAccent: t.onAccent,
       mutedText: t.muted,
@@ -274,9 +234,7 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
 
   @override
   SkinSpec copyWith({
-    AppSkin? skin, Brightness? brightness, SkinSearchStyle? searchStyle,
-    SkinFilterStyle? filterStyle, SkinRailStyle? railStyle,
-    SkinBookTileStyle? bookTileStyle, SkinButtonStyle? buttonStyle,
+    AppSkin? skin, Brightness? brightness,
     Color? accent, Color? onAccent, Color? mutedText, Color? hairline,
     Color? cardColor, double? panelRadius, double? cardRadius,
     double? radiusMedium, double? radiusSmall,
@@ -286,11 +244,6 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
   }) => SkinSpec(
         skin: skin ?? this.skin,
         brightness: brightness ?? this.brightness,
-        searchStyle: searchStyle ?? this.searchStyle,
-        filterStyle: filterStyle ?? this.filterStyle,
-        railStyle: railStyle ?? this.railStyle,
-        bookTileStyle: bookTileStyle ?? this.bookTileStyle,
-        buttonStyle: buttonStyle ?? this.buttonStyle,
         accent: accent ?? this.accent,
         onAccent: onAccent ?? this.onAccent,
         mutedText: mutedText ?? this.mutedText,
@@ -319,11 +272,6 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
       other is SkinSpec && other.runtimeType == runtimeType &&
           other.skin == skin &&
           other.brightness == brightness &&
-          other.searchStyle == searchStyle &&
-          other.filterStyle == filterStyle &&
-          other.railStyle == railStyle &&
-          other.bookTileStyle == bookTileStyle &&
-          other.buttonStyle == buttonStyle &&
           other.accent == accent &&
           other.onAccent == onAccent &&
           other.mutedText == mutedText &&
@@ -340,8 +288,7 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
 
   @override
   int get hashCode => Object.hashAll([
-        skin, brightness, searchStyle, filterStyle, railStyle, bookTileStyle,
-        buttonStyle, accent, onAccent, mutedText, hairline, cardColor,
+        skin, brightness, accent, onAccent, mutedText, hairline, cardColor,
         panelRadius, cardRadius, radiusMedium, radiusSmall,
         Object.hashAll(panelShadow), Object.hashAll(cardShadow),
         Object.hashAll(coverShadow),

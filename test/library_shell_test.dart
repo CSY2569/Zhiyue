@@ -12,7 +12,6 @@ import 'package:rbwa/data/repositories/settings_repository.dart';
 import 'package:rbwa/features/library/library_page.dart';
 import 'package:rbwa/features/library/providers/library_providers.dart';
 import 'package:rbwa/features/library/widgets/category_rail.dart';
-import 'package:rbwa/features/library/widgets/floating_panels.dart';
 import 'package:rbwa/features/library/widgets/library_filter_bar.dart';
 import 'package:rbwa/src/rust/models/book.dart';
 
@@ -42,10 +41,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // The old floating-panel shell is gone from the library page.
+    // The docked shell puts the category rail inside the content area; the
+    // old floating-panel wrapper no longer exists.
     expect(find.byType(CategoryRail), findsOneWidget);
-    expect(find.byType(FloatingPanels), findsNothing);
-    expect(find.byType(PanelSurface), findsNothing);
 
     // Four home pills in one row: title + library / AI / search.
     final pills = find.byType(NavPillButton);

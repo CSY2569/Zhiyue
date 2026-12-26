@@ -11,10 +11,12 @@ import 'package:rbwa/features/library/library_page.dart';
 import 'package:rbwa/features/library/providers/library_providers.dart';
 import 'package:rbwa/features/library/widgets/book_tile.dart';
 import 'package:rbwa/features/library/widgets/category_rail.dart';
-import 'package:rbwa/features/library/widgets/floating_panels.dart';
 import 'package:rbwa/features/library/widgets/library_filter_bar.dart';
 import 'package:rbwa/features/shell/app_title_bar.dart';
+import 'package:rbwa/features/library/models/library_filter.dart';
 import 'package:rbwa/src/rust/models/book.dart';
+
+import 'helpers/widget_harness.dart';
 
 ThemeData _theme(AppSkin skin) => AppTheme.forSkin(
       skin,
@@ -75,59 +77,73 @@ class _EmptyBooks extends LibraryBooksNotifier {
 }
 
 void main() {
-  group('category rail style variants', () {
-    final cases = <(AppSkin, SkinRailStyle)>[
-      (AppSkin.editorial, SkinRailStyle.textDot),
-      (AppSkin.graphite, SkinRailStyle.rowHighlight),
-      (AppSkin.warm, SkinRailStyle.pillHighlight),
-    ];
-    for (final (skin, style) in cases) {
-      testWidgets('${skin.name}: active row uses ${style.name}',
+  group('category rail uses one structure on every skin', () {
+    for (final skin in AppSkin.values) {
+      testWidgets('${skin.name}: active row is the shared bar and text',
           (tester) async {
         final theme = _theme(skin);
         await tester.pumpWidget(_host(
           skin,
           const Align(
             alignment: Alignment.topLeft,
-            child: SizedBox(height: 500, child: CategoryRail(width: 240)),
+            child: SizedBox(height: 500, child: CategoryRail(width: 208)),
           ),
+          overrides: [
+            categoriesProvider.overrideWith(FakeCategoriesNotifier.new),
+          ],
         ));
         await tester.pumpAndSettle();
 
-        final marker = find.byKey(Key('rail-style-${style.name}'));
-        expect(marker, findsOneWidget,
-            reason: 'the selected row should carry its style marker');
-        final material = tester.widget<Material>(marker);
+        // The real rail is 208 wide; the top switch still fits in 36px.
+        expect(
+          tester
+              .getSize(
+                find.byWidgetPredicate((w) => w is SegmentedButton),
+              )
+              .height,
+          36,
+        );
+        expect(find.byKey(const Key('rail-active-bar')), findsOneWidget);
+        expect(
+          find.byWidgetPredicate(
+            (w) =>
+                w.key is ValueKey<String> &&
+                (w.key! as ValueKey<String>).value.startsWith('rail-style-'),
+          ),
+          findsNothing,
+        );
+        final label = tester.widget<Text>(find.text('所有文档'));
+        expect(label.style?.color, theme.colorScheme.onPrimaryContainer);
+        expect(label.style?.fontWeight, FontWeight.w600);
+        final material = tester.widget<Material>(
+          find
+              .ancestor(
+                of: find.text('所有文档'),
+                matching: find.byType(Material),
+              )
+              .first,
+        );
+        expect(material.color, Colors.transparent,
+            reason: 'the selected row has no full-row accent background');
 
-        switch (style) {
-          case SkinRailStyle.textDot:
-            expect(find.byKey(const Key('rail-active-dot')), findsOneWidget);
-            expect(material.color, Colors.transparent);
-            expect(material.borderRadius, isNull);
-            // A paper rail drops the icons: text plus the accent dot only.
-            expect(find.byIcon(LucideIcons.library), findsNothing);
-          case SkinRailStyle.rowHighlight:
-            final spec = SkinSpec.of(skin, Brightness.light);
-            expect(material.color, theme.colorScheme.surfaceContainerHighest);
-            expect(material.borderRadius,
-                BorderRadius.circular(spec.radiusMedium));
-            expect(find.byIcon(LucideIcons.library), findsOneWidget);
-            expect(find.byKey(const Key('rail-active-dot')), findsNothing);
-          case SkinRailStyle.pillHighlight:
-            expect(material.color, theme.colorScheme.primaryContainer);
-            expect(material.borderRadius, BorderRadius.circular(999));
-            expect(find.byIcon(LucideIcons.library), findsOneWidget);
-            expect(find.byKey(const Key('rail-active-dot')), findsNothing);
-        }
+        // Text-only rows: the rail no longer repeats the title-row entries
+        // and drops the decorative icons.
+        expect(find.text('最近使用'), findsOneWidget);
+        expect(find.text('我的收藏'), findsOneWidget);
+        expect(find.text('分类'), findsOneWidget);
+        expect(find.text('小说'), findsOneWidget);
+        expect(find.text('AI 对话'), findsNothing);
+        expect(find.text('全文搜索'), findsNothing);
+        expect(find.byIcon(LucideIcons.library), findsNothing);
         expect(tester.takeException(), isNull);
       });
     }
   });
 
-  group('library filter style variants', () {
-    for (final skin in [AppSkin.editorial, AppSkin.graphite]) {
-      testWidgets('${skin.name}: underline tabs', (tester) async {
-        final theme = _theme(skin);
+  group('format filter uses one segmented control on every skin', () {
+    for (final skin in AppSkin.values) {
+      testWidgets('${skin.name}: three segments, no legacy chip or tab',
+          (tester) async {
         await tester.pumpWidget(_host(
           skin,
           const Padding(
@@ -137,106 +153,79 @@ void main() {
         ));
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('filter-tab')), findsOneWidget);
+        final segmented = tester.widget<SegmentedButton<LibraryType>>(
+          find.byKey(const Key('library-format-filter')),
+        );
+        expect(segmented.segments, hasLength(3));
+        expect(segmented.selected, {LibraryType.all});
+        expect(segmented.showSelectedIcon, isFalse);
+        for (final label in ['全部格式', 'PDF', '图片']) {
+          expect(find.text(label), findsOneWidget, reason: label);
+        }
+        expect(find.byKey(const Key('filter-tab')), findsNothing);
         expect(find.byKey(const Key('filter-chip')), findsNothing);
-        final indicator =
-            tester.widget<Container>(find.byKey(const Key('filter-tab-indicator')));
-        expect(indicator.color, theme.colorScheme.primary);
-        // The selected tab is the only label in the strong text colour.
-        final labels = ['全部格式', 'PDF', '图片'];
-        final styles = {
-          for (final label in labels)
-            label: tester.widget<Text>(find.text(label)).style,
-        };
-        expect(styles['全部格式']?.color, theme.colorScheme.onSurface);
-        expect(styles['PDF']?.color, theme.colorScheme.onSurfaceVariant);
         expect(tester.takeException(), isNull);
       });
     }
-
-    testWidgets('warm: pill chips with a solid accent selection',
-        (tester) async {
-      final theme = _theme(AppSkin.warm);
-      await tester.pumpWidget(_host(
-        AppSkin.warm,
-        const Padding(
-          padding: EdgeInsets.all(12),
-          child: LibraryFilterBar(),
-        ),
-      ));
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('filter-chip')), findsOneWidget);
-      expect(find.byKey(const Key('filter-tab')), findsNothing);
-      final selected =
-          tester.widget<Material>(find.byKey(const Key('filter-chip-all')));
-      expect(selected.color, theme.colorScheme.primary);
-      final label = tester.widget<Text>(find.text('全部格式'));
-      expect(label.style?.color, theme.colorScheme.onPrimary);
-      final unselected =
-          tester.widget<Material>(find.byKey(const Key('filter-chip-pdf')));
-      expect(unselected.color, theme.colorScheme.primaryContainer);
-      expect(tester.takeException(), isNull);
-    });
   });
 
-  group('book tile style variants', () {
-    testWidgets('editorial: bare cover with the skin shadow',
-        (tester) async {
-      final spec = SkinSpec.of(AppSkin.editorial, Brightness.light);
-      await tester.pumpWidget(_tile(AppSkin.editorial));
-      await tester.pumpAndSettle();
+  group('book tile is always a card on every skin', () {
+    for (final skin in AppSkin.values) {
+      testWidgets('${skin.name}: card chrome, cover radius and shadow',
+          (tester) async {
+        final spec = SkinSpec.of(skin, Brightness.light);
+        await tester.pumpWidget(
+          _tile(skin, title: '3D数学基础：图形和游戏开发（第2版）'),
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('book-card')), findsNothing);
-      expect(find.byKey(const Key('book-flat-border')), findsNothing);
-      final cover = tester
-          .widget<Container>(find.byKey(const Key('book-bare-cover')));
-      final decoration = cover.decoration as BoxDecoration;
-      expect(decoration.boxShadow, equals(spec.coverShadow));
-      // Covers keep the shared medium radius token (Task 6 narrows this).
-      expect(spec.radiusMedium, 10);
-      expect(decoration.borderRadius,
-          BorderRadius.circular(spec.radiusMedium));
-      expect(decoration.border, isNull);
-      expect(tester.takeException(), isNull);
-    });
+        final card =
+            tester.widget<Container>(find.byKey(const Key('book-card')));
+        expect(card.padding, const EdgeInsets.all(10));
+        final decoration = card.decoration as BoxDecoration;
+        expect(decoration.color, spec.cardColor);
+        expect(decoration.borderRadius, BorderRadius.circular(spec.cardRadius));
+        final foreground = card.foregroundDecoration as BoxDecoration;
+        expect(foreground.borderRadius, BorderRadius.circular(spec.cardRadius));
+        final border = foreground.border as Border;
+        expect(border.top.width, 1);
+        expect(border.top.color, spec.hairline);
+        expect(decoration.boxShadow, equals(spec.cardShadow));
+        expect(find.byKey(const Key('book-bare-cover')), findsNothing);
+        expect(find.byKey(const Key('book-flat-border')), findsNothing);
 
-    testWidgets('graphite: flat cover with a 1px hairline border, no shadow',
-        (tester) async {
-      final spec = SkinSpec.of(AppSkin.graphite, Brightness.light);
-      await tester.pumpWidget(_tile(AppSkin.graphite));
-      await tester.pumpAndSettle();
+        final clip = tester.widget<ClipRRect>(
+          find
+              .descendant(
+                of: find.byKey(const Key('book-cover')),
+                matching: find.byType(ClipRRect),
+              )
+              .first,
+        );
+        expect(spec.radiusSmall, 6);
+        expect(clip.borderRadius, BorderRadius.circular(spec.radiusSmall));
 
-      expect(find.byKey(const Key('book-card')), findsNothing);
-      expect(find.byKey(const Key('book-bare-cover')), findsNothing);
-      final border =
-          tester.widget<Container>(find.byKey(const Key('book-flat-border')));
-      final decoration = border.decoration as BoxDecoration;
-      final outline = decoration.border as Border;
-      expect(outline.bottom.width, 1);
-      expect(outline.bottom.color, spec.hairline);
-      expect(decoration.boxShadow, anyOf(isNull, isEmpty));
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('warm: padded card, card radius and soft panel shadow',
-        (tester) async {
-      final spec = SkinSpec.of(AppSkin.warm, Brightness.light);
-      await tester.pumpWidget(
-        _tile(AppSkin.warm, title: '3D数学基础：图形和游戏开发（第2版）'),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('book-flat-border')), findsNothing);
-      final card = tester.widget<Container>(find.byKey(const Key('book-card')));
-      expect(card.padding, const EdgeInsets.all(10));
-      final decoration = card.decoration as BoxDecoration;
-      expect(decoration.color, spec.cardColor);
-      expect(decoration.borderRadius, BorderRadius.circular(spec.cardRadius));
-      expect(decoration.boxShadow, equals(spec.panelShadow));
-      // The tightened text block must still fit the grid cell.
-      expect(tester.takeException(), isNull);
-    });
+        final coverShadows = tester
+            .widgetList<Container>(
+              find.descendant(
+                of: find.byKey(const Key('book-cover')),
+                matching: find.byType(Container),
+              ),
+            )
+            .where((c) {
+              final d = c.decoration;
+              return d is BoxDecoration && (d.boxShadow?.isNotEmpty ?? false);
+            })
+            .toList();
+        expect(coverShadows, hasLength(1));
+        expect(
+          (coverShadows.single.decoration as BoxDecoration).boxShadow,
+          equals(spec.coverShadow),
+        );
+        // The padded card still fits the grid cell.
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 
   group('library title bar variants', () {
@@ -312,49 +301,6 @@ void main() {
             tester.widget<InputDecorator>(find.byType(InputDecorator));
         expect(decorator.decoration.border, isA<OutlineInputBorder>());
         expect(decorator.decoration.filled, isTrue);
-        expect(tester.takeException(), isNull);
-      });
-    }
-  });
-
-  group('floating panels follow the skin', () {
-    for (final skin in AppSkin.values) {
-      testWidgets('${skin.name}: panel radius and shadow', (tester) async {
-        final spec = SkinSpec.of(skin, Brightness.light);
-        await tester.pumpWidget(_host(
-          skin,
-          const FloatingPanels(
-            background: Colors.transparent,
-            side: PanelSurface(child: Text('SIDE')),
-            content: PanelSurface(child: Text('CONTENT')),
-          ),
-        ));
-        await tester.pumpAndSettle();
-
-        final clips = tester.widgetList<ClipRRect>(
-          find.descendant(
-            of: find.byType(FloatingPanels),
-            matching: find.byType(ClipRRect),
-          ),
-        );
-        expect(clips, hasLength(2));
-        for (final clip in clips) {
-          expect(clip.borderRadius, BorderRadius.circular(spec.panelRadius));
-        }
-        final shadowed = tester
-            .widgetList<DecoratedBox>(
-              find.descendant(
-                of: find.byType(FloatingPanels),
-                matching: find.byType(DecoratedBox),
-              ),
-            )
-            .where((box) {
-              final deco = box.decoration;
-              return deco is BoxDecoration &&
-                  (deco.boxShadow?.isNotEmpty ?? false);
-            })
-            .length;
-        expect(shadowed, spec.panelShadow.isEmpty ? 0 : 2);
         expect(tester.takeException(), isNull);
       });
     }

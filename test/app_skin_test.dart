@@ -154,29 +154,6 @@ void main() {
     expect(parseAppSkin('unknown'), isNull);
   });
 
-  test('structural variants follow the spec table', () {
-    final a = SkinSpec.of(AppSkin.editorial, Brightness.light);
-    final b = SkinSpec.of(AppSkin.graphite, Brightness.dark);
-    final c = SkinSpec.of(AppSkin.warm, Brightness.light);
-    expect(a.searchStyle, SkinSearchStyle.underline);
-    expect(b.searchStyle, SkinSearchStyle.boxed);
-    expect(c.searchStyle, SkinSearchStyle.pill);
-    expect(a.filterStyle, SkinFilterStyle.underlineTabs);
-    expect(c.filterStyle, SkinFilterStyle.pillChips);
-    expect(a.railStyle, SkinRailStyle.textDot);
-    expect(b.railStyle, SkinRailStyle.rowHighlight);
-    expect(c.railStyle, SkinRailStyle.pillHighlight);
-    expect(a.bookTileStyle, SkinBookTileStyle.bareCover);
-    expect(b.bookTileStyle, SkinBookTileStyle.flatBordered);
-    expect(c.bookTileStyle, SkinBookTileStyle.card);
-    expect(a.buttonStyle, SkinButtonStyle.outlinePill);
-    expect(b.buttonStyle, SkinButtonStyle.solidRounded);
-    expect(c.buttonStyle, SkinButtonStyle.solidPill);
-    expect(a.serifTitles, isTrue);
-    expect(b.serifTitles, isFalse);
-    expect(c.serifTitles, isFalse);
-  });
-
   test('forSkin builds scheme, typography and SkinSpec per skin', () {
     ThemeData t(AppSkin s, Brightness b) => AppTheme.forSkin(s, b,
         palette: readingPaletteFor(ReadingTheme.paper));
@@ -199,7 +176,7 @@ void main() {
     expect(b.colorScheme.surface, const Color(0xFF101112));
     expect(b.textTheme.displaySmall!.fontFamily, isNot('ZhiYueSerif'));
     expect(b.textTheme.bodyLarge!.color, const Color(0xFFE7E5E0));
-    expect(b.extension<SkinSpec>()!.bookTileStyle, SkinBookTileStyle.flatBordered);
+    expect(b.extension<SkinSpec>()!.serifTitles, isFalse);
     final c = t(AppSkin.warm, Brightness.light);
     expect(c.colorScheme.primary, const Color(0xFFC2673F));
     expect(c.extension<SkinSpec>()!.panelRadius, 16);

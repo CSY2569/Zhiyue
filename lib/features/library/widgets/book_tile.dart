@@ -189,17 +189,10 @@ class _Card extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spec = theme.extension<SkinSpec>();
-    final tileStyle = spec?.bookTileStyle ?? SkinBookTileStyle.bareCover;
-    final isFlat = tileStyle == SkinBookTileStyle.flatBordered;
-    final isCard = tileStyle == SkinBookTileStyle.card;
-    // Paper and graphite covers keep the medium radius (the old hardcoded 6);
-    // only the warm card variant rounds its cover with the card radius.
-    final coverRadius = BorderRadius.circular(
-      isCard ? (spec?.cardRadius ?? 6) : (spec?.radiusMedium ?? 6),
-    );
-    final cardRadius = BorderRadius.circular(spec?.cardRadius ?? 6);
-    // Paper covers lift off the panel with their own shadow; graphite and
-    // warm get none (warm's card itself carries the soft panel shadow).
+    // Every skin shares one card: 6px cover radius, 12px card radius, a
+    // hairline border and the soft card / cover shadows.
+    final coverRadius = BorderRadius.circular(spec?.radiusSmall ?? 6);
+    final cardRadius = BorderRadius.circular(spec?.cardRadius ?? 12);
     final coverShadow = spec?.coverShadow ??
         [
           BoxShadow(
@@ -208,17 +201,12 @@ class _Card extends StatelessWidget {
             offset: const Offset(0, 3),
           ),
         ];
-    // A card's padding eats into the fixed grid cell, so its text block uses
-    // slightly tighter gaps to keep the two-line title + meta line inside.
-    final gapAboveTitle = isCard ? 4.0 : 9.0;
-    final gapTitleMeta = isCard ? 2.0 : 3.0;
 
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Cover: paper and graphite keep no outer chrome -- the artwork is
-        // the object (a whisper of shadow for paper, a hairline for graphite).
-        // Warm wraps the whole tile in a padded card instead.
+        // Cover: the artwork lifts off the card with the shared cover shadow
+        // and its 6px radius, whichever skin is active.
         //
         // `AspectRatio` (not `Expanded`) is what guarantees one size across
         // the shelf: the cover's height is derived from its WIDTH and the √2
@@ -234,36 +222,16 @@ class _Card extends StatelessWidget {
               children: [
                 Positioned.fill(
                   child: Container(
-                    key: tileStyle == SkinBookTileStyle.bareCover
-                        ? const Key('book-bare-cover')
-                        : null,
-                    decoration: tileStyle == SkinBookTileStyle.bareCover
-                        ? BoxDecoration(
-                            borderRadius: coverRadius,
-                            boxShadow: coverShadow,
-                          )
-                        : null,
+                    decoration: BoxDecoration(
+                      borderRadius: coverRadius,
+                      boxShadow: coverShadow,
+                    ),
                     child: ClipRRect(
                       borderRadius: coverRadius,
                       child: _Cover(book: book, theme: theme),
                     ),
                   ),
                 ),
-                if (isFlat)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: Container(
-                        key: const Key('book-flat-border'),
-                        decoration: BoxDecoration(
-                          borderRadius: coverRadius,
-                          border: Border.all(
-                            color: spec?.hairline ??
-                                theme.colorScheme.outlineVariant,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
                 // Heart, top-right of the cover (reference design position).
                 Positioned(
                   top: -2,
@@ -326,13 +294,13 @@ class _Card extends StatelessWidget {
           ),
         ),
         // Text block: whatever height the cover leaves in the cell. The cell
-        // extent reserves exactly [Golden.textBlockHeight], so this is that
-        // height in practice; the extra slack absorbs font metrics.
+        // extent reserves the card padding, the cover and this block; the
+        // extra slack absorbs font metrics.
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(height: gapAboveTitle),
+              const SizedBox(height: Golden.bookCardTitleGap),
               // Title reserves exactly two lines whether or not it uses them,
               // so the meta line sits at the same baseline on every card
               // (a Spacer pushed it to the bottom on one-line titles and
@@ -356,7 +324,7 @@ class _Card extends StatelessWidget {
                   ),
                 ),
               ),
-              SizedBox(height: gapTitleMeta),
+              const SizedBox(height: Golden.bookCardMetaGap),
               Text(
                 _metaLine(),
                 maxLines: 1,
@@ -372,14 +340,21 @@ class _Card extends StatelessWidget {
       ],
     );
 
-    if (!isCard) return content;
     return Container(
       key: const Key('book-card'),
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(Golden.bookCardPadding),
       decoration: BoxDecoration(
         color: spec?.cardColor ?? theme.colorScheme.surfaceContainerHighest,
         borderRadius: cardRadius,
-        boxShadow: spec?.panelShadow ?? const [],
+        boxShadow: spec?.cardShadow ?? const [],
+      ),
+      // The hairline is painted over the card so its 1px border does not eat
+      // into the 10px padding (the cover is exactly cardWidth - 20 wide).
+      foregroundDecoration: BoxDecoration(
+        borderRadius: cardRadius,
+        border: Border.all(
+          color: spec?.hairline ?? theme.colorScheme.outlineVariant,
+        ),
       ),
       child: content,
     );
@@ -424,6 +399,7 @@ class _Cover extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final radius = theme.extension<SkinSpec>()?.radiusSmall ?? 6;
     // Highlight the badge while the background full-text index build runs.
     final indexing =
         ref.watch(searchIndexStatusProvider.select((m) => m[book.id])) ==
@@ -472,7 +448,7 @@ class _Cover extends ConsumerWidget {
             ),
             decoration: BoxDecoration(
               color: theme.colorScheme.tertiaryContainer,
-              borderRadius: BorderRadius.circular(Golden.radiusSmall),
+              borderRadius: BorderRadius.circular(radius),
             ),
             child: Text(
               '索引中',

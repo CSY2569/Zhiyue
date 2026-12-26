@@ -74,23 +74,15 @@ abstract final class Golden {
   static const double titleFontSize = 14;
   static const double metaFontSize = 11;
 
-  /// Height of the title (two lines) + meta line block under a cover.
-  ///
-  /// Fixed on purpose: with a flexible block, a one-line title left the cover
-  /// ~18dp taller than a two-line title in the same row, so covers looked
-  /// different sizes. [textScale] keeps this honest under accessibility font
-  /// scaling (the grid passes the same value, so the cell always matches).
-  ///
-  /// [slack] absorbs the font's ascent/descent overshoot: `height: 1.25`
-  /// multiplies the font size but the rendered line box still includes
-  /// leading that can push the last line a fraction past the computed box
-  /// (observed as a 0.98px overflow on a tablet at 1.0 text scale).
-  static double textBlockHeight({double textScale = 1.0, double slack = 2.0}) =>
-      9 +
-      titleLineHeight(null, textScale) * 2 +
-      3 +
-      metaFontSize * 1.2 * textScale +
-      slack;
+  /// Book cards are padded on all sides; the cover width is the card width
+  /// minus this padding on both sides.
+  static const double bookCardPadding = 10;
+
+  /// Gap between the cover and the two-line title slot inside a card.
+  static const double bookCardTitleGap = 4;
+
+  /// Gap between the two-line title slot and the meta line inside a card.
+  static const double bookCardMetaGap = 2;
 
   /// Height of ONE title line at 1.25 leading.
   static double titleLineHeight(ThemeData? theme, double textScale) {
@@ -192,9 +184,29 @@ abstract final class Golden {
     return (columns: columns, cardWidth: cardWidth);
   }
 
-  /// Total cell height for a card of [cardWidth]: cover + text block.
-  static double cellHeightFor(double cardWidth, {double textScale = 1.0}) =>
-      cardWidth / coverRatio + textBlockHeight(textScale: textScale);
+  /// Total cell height for a card of [cardWidth]: card padding + cover
+  /// (narrowed by the padding) + title gap + two title lines + meta gap +
+  /// meta line.
+  ///
+  /// The two-line title slot is fixed on purpose: with a flexible block, a
+  /// one-line title left the cover ~18dp taller than a two-line title in the
+  /// same row, so covers looked different sizes. [textScale] keeps this
+  /// honest under accessibility font scaling (the grid passes the same
+  /// value, so the cell always matches). The 2dp slack absorbs the font's
+  /// ascent/descent overshoot: `height: 1.25` multiplies the font size but
+  /// the rendered line box still includes leading that can push the last
+  /// line a fraction past the computed box (observed as a 0.98px overflow
+  /// on a tablet at 1.0 text scale).
+  static double cellHeightFor(double cardWidth, {double textScale = 1.0}) {
+    final inner = (cardWidth - bookCardPadding * 2).clamp(0.0, double.infinity);
+    return bookCardPadding * 2 +
+        inner / coverRatio +
+        bookCardTitleGap +
+        titleLineHeight(null, textScale) * 2 +
+        bookCardMetaGap +
+        metaFontSize * 1.2 * textScale +
+        2.0; // font-metric slack
+  }
 
   /// Horizontal page padding: generous on desktop, tighter on phones.
   static double pagePaddingFor(double width) =>

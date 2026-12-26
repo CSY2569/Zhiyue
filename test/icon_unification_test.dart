@@ -46,6 +46,7 @@ void main() {
       }
     }
     expect(offenders, isEmpty,
-        reason: 'icon sizes must be 16 / 20 / 24 (or a 40+ emblem)');
+        reason: 'icon sizes must be 16 / 20 / 24 (or a 40+ emblem); '
+            'category_rail.dart is the one approved 18px exception');
   });
 }

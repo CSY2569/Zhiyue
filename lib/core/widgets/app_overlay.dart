@@ -29,9 +29,8 @@ Color appOverlayBorder(BuildContext context) =>
     Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.6);
 
 /// Focus-ring radius for an [AppDialogAction], matching the shape the active
-/// button theme gives that button (a pill for the editorial and warm skins,
-/// the medium token for graphite). Falls back to the skin's button style when
-/// the theme carries no explicit shape.
+/// button theme gives that button. Falls back to the pill / medium radius
+/// tokens when the theme carries no explicit shape.
 BorderRadius _actionFocusRadius(BuildContext context, {required bool primary}) {
   final theme = Theme.of(context);
   final spec = theme.extension<SkinSpec>();
@@ -45,9 +44,9 @@ BorderRadius _actionFocusRadius(BuildContext context, {required bool primary}) {
     final radius = shape.borderRadius;
     if (radius is BorderRadius) return radius;
   }
-  return spec?.buttonStyle == SkinButtonStyle.solidRounded
-      ? BorderRadius.circular(spec?.radiusMedium ?? 8)
-      : BorderRadius.circular(999);
+  return primary
+      ? BorderRadius.circular(999)
+      : BorderRadius.circular(spec?.radiusMedium ?? 10);
 }
 
 /// A modal dialog matching the floating-panel language.

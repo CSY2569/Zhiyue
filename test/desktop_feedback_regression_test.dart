@@ -128,15 +128,14 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      // Tap PDF and inspect mid-animation: a single sliding indicator means
-      // the number of opaque pill backgrounds never grows past one.
+      // The filter is a single-selection segmented control: tapping PDF
+      // moves the one selected segment to PDF.
       await tester.tap(find.text('PDF'));
-      await tester.pump(const Duration(milliseconds: 40));
-      final tinted = tester
-          .widgetList<AnimatedPositioned>(find.byType(AnimatedPositioned))
-          .length;
-      expect(tinted, 1, reason: 'exactly one selection indicator');
       await tester.pumpAndSettle();
+      final segmented = tester.widget<SegmentedButton<LibraryType>>(
+        find.byKey(const Key('library-format-filter')),
+      );
+      expect(segmented.selected, {LibraryType.pdf});
       expect(container.read(libraryFilterProvider).type, LibraryType.pdf);
     });
 
