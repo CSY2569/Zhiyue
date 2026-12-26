@@ -181,6 +181,64 @@ void main() {
     expect(container.read(viewerProvider).error, contains('恢复阅读进度失败'));
   });
 
+  test('opening another book cancels a pending progress save', () async {
+    // Book 1 schedules the 800ms debounced save; opening book 2 then fails
+    // progress restore. The error state still has a book, so a leftover timer
+    // would write default zoom with zoom_basis=2 over the legacy row.
+    final reader = FakeReaderRepository(
+      openBookResult: const rust.OpenBookResult(
+        pageCount: 3,
+        hasOutline: false,
+        error: null,
+      ),
+    );
+    final container = ProviderContainer(overrides: [
+      readerRepositoryProvider.overrideWithValue(reader),
+      libraryRepositoryProvider.overrideWithValue(_PerIdLibrary()),
+      seededDisplayCalibration(k: 1.0),
+    ]);
+    addTearDown(container.dispose);
+
+    final notifier = container.read(viewerProvider.notifier);
+    await notifier.openBook(1);
+    notifier.setPage(2); // schedules the 800ms save
+    reader.restoreResult = const rust.RestoreProgressResult(
+      progress: null,
+      error: 'boom',
+    );
+    await notifier.openBook(2);
+    expect(container.read(viewerProvider).error, contains('恢复阅读进度失败'));
+    expect(container.read(viewerProvider).loading, isFalse);
+
+    await Future<void>.delayed(const Duration(milliseconds: 1000));
+    expect(reader.saves, isEmpty,
+        reason: 'the previous book\'s debounced save must not fire after open');
+  });
+
+  test('an error state never schedules a progress save', () async {
+    final reader = _reader()
+      ..restoreResult = const rust.RestoreProgressResult(
+        progress: null,
+        error: 'boom',
+      );
+    final container = ProviderContainer(overrides: [
+      readerRepositoryProvider.overrideWithValue(reader),
+      libraryRepositoryProvider
+          .overrideWithValue(FakeLibraryRepository(book: _book(BookType.pdf))),
+      seededDisplayCalibration(k: 1.0),
+    ]);
+    addTearDown(container.dispose);
+
+    final notifier = container.read(viewerProvider.notifier);
+    await notifier.openBook(1);
+    expect(container.read(viewerProvider).error, isNotNull);
+    // A mutation while the restore error is shown still schedules a save;
+    // the save itself must skip the error/loading state.
+    notifier.setPage(2);
+    await Future<void>.delayed(const Duration(milliseconds: 1000));
+    expect(reader.saves, isEmpty);
+  });
+
   test('restored progress uses the converted zoom', () async {
     final reader = FakeReaderRepository(
       openBookResult: const rust.OpenBookResult(

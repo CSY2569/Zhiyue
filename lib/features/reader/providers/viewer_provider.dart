@@ -84,6 +84,11 @@ class ViewerNotifier extends StateNotifier<ViewerState> {
   /// search jump target (M6, 3.5.2).
   Future<void> openBook(int bookId, {int? jumpPage}) async {
     final seq = ++_openSeq;
+    // A save scheduled for the previous book must not fire after this open
+    // starts: if the restore below fails, the error state still holds a book,
+    // and the timer would write that book's default zoom over its saved row.
+    _saveDebounce?.cancel();
+    _saveDebounce = null;
     state = const ViewerState().copyWith(loading: true);
     try {
       final book = await _libraryRepo.getBook(bookId);
@@ -214,7 +219,7 @@ class ViewerNotifier extends StateNotifier<ViewerState> {
   }
 
   Future<void> _saveProgress() async {
-    if (state.book == null) return;
+    if (state.book == null || state.loading || state.error != null) return;
     try {
       await _readerRepo.saveProgress(
         state.book!.id,

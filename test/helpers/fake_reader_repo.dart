@@ -47,6 +47,9 @@ class FakeReaderRepository extends ReaderRepository {
   /// Number of [renderThumbnail] calls (cache-hit assertions).
   int thumbnailCalls = 0;
 
+  /// Calls made to [saveProgress], in call order.
+  final saves = <({int bookId, int page, double zoom, String viewMode})>[];
+
   rust.PageRenderResult _bitmap() => rust.PageRenderResult(
         width: pageWidth,
         height: pageHeight,
@@ -156,7 +159,10 @@ class FakeReaderRepository extends ReaderRepository {
     int page,
     double zoom,
     String viewMode,
-  ) async => 1;
+  ) async {
+    saves.add((bookId: bookId, page: page, zoom: zoom, viewMode: viewMode));
+    return 1;
+  }
 
   @override
   Future<List<TextAnnotation>> listAnnotations(int bookId) async => const [];
