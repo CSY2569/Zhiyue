@@ -32,6 +32,7 @@ import 'package:rbwa/features/reader/providers/thumbnail_cache.dart';
 import 'package:rbwa/features/reader/providers/viewer_provider.dart';
 import 'package:rbwa/features/reader/widgets/overlay_panel.dart';
 import 'package:rbwa/features/reader/widgets/pdf_page_scroll.dart';
+import 'package:rbwa/features/reader/widgets/reader_dock_panel.dart';
 import 'package:rbwa/features/reader/widgets/sidebars/notes_rail.dart';
 import 'package:rbwa/features/reader/widgets/sidebars/outline_tree.dart';
 import 'package:rbwa/features/reader/widgets/sidebars/thumbnail_rail.dart';
@@ -226,7 +227,12 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
     if (available <= 0) return;
     final layout = ref.read(panelLayoutProvider);
     final aiW = aiOpen ? layout.aiPanelWidth : 0.0;
-    final content = available - sidebarWidth - aiW;
+    // Each docked panel adds a 2 × 8px gutter outside its resize width, so
+    // the reading area's reserve must include it (spec §3.5).
+    final gutter =
+        (sidebarOpen ? readerDockGutter * 2 : 0.0) +
+        (aiOpen ? readerDockGutter * 2 : 0.0);
+    final content = available - sidebarWidth - aiW - gutter;
     if (content >= PanelLayout.minContentWidth) return;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -461,7 +467,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
                         return Row(
                           children: [
                             if (state.openSidebar != null) ...[
-                              _buildSidebar(state),
+                              ReaderDockPanel(child: _buildSidebar(state)),
                               // Drag the sidebar's right edge to resize it
                               // (FEATURES 3.4.4); the content Expanded reflows.
                               PanelResizeHandle(
@@ -490,9 +496,11 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
                                     .read(panelLayoutProvider.notifier)
                                     .commit(),
                               ),
-                              AiPanelSide(
-                                bookId: book?.id,
-                                bookTitle: book?.title,
+                              ReaderDockPanel(
+                                child: AiPanelSide(
+                                  bookId: book?.id,
+                                  bookTitle: book?.title,
+                                ),
                               ),
                             ],
                           ],
