@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:rbwa/core/layout_breakpoints.dart';
 import 'package:rbwa/core/widgets/empty_state.dart';
 import 'package:rbwa/core/widgets/loading_state.dart';
+import 'package:rbwa/core/widgets/page_header.dart';
 import 'package:rbwa/core/widgets/search_field.dart';
 import 'package:rbwa/data/repositories/search_repository.dart';
 import 'package:rbwa/features/library/providers/library_providers.dart';
@@ -83,18 +85,27 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
-    // Own Scaffold: the shell route only wraps pages in the title bar, so
-    // the page itself must provide the Material context (like the library
-    // and settings pages do).
+    final width = MediaQuery.sizeOf(context).width;
+    final side = isCompactWidth(width) ? 16.0 : 24.0;
     return Scaffold(
       body: SafeArea(
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              padding: EdgeInsets.fromLTRB(side, 16, side, 0),
+              child: const PageHeader(
+                title: '全文搜索',
+                subtitle: '搜索文字版页面与已扫描页面',
+                currentIcon: LucideIcons.search,
+                currentIconTooltip: '全文搜索',
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(side, 12, side, 8),
               child: DebouncedSearchField(
                 hint: '搜索全文…（文字版 PDF 与已扫描页面）',
                 autofocus: true,
+                height: 40,
                 onChanged: _run,
               ),
             ),
@@ -120,7 +131,6 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     if (hits == null) {
       return const EmptyState(
         icon: LucideIcons.search,
-        title: '全文搜索',
         message: '输入关键词，搜索所有书籍的文字版页面\n与已扫描（OCR）页面的内容',
       );
     }
@@ -151,6 +161,8 @@ class _ResultsList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final side =
+        isCompactWidth(MediaQuery.sizeOf(context).width) ? 16.0 : 24.0;
     final books = ref.watch(libraryBooksProvider).valueOrNull ?? const [];
     // One lookup map instead of a linear scan per result group.
     final titles = {for (final b in books) b.id: b.title};
@@ -169,12 +181,12 @@ class _ResultsList extends ConsumerWidget {
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.fromLTRB(side, 0, side, 24),
       itemCount: rows.length + 1,
       itemBuilder: (context, index) {
         if (index == rows.length) {
           return Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            padding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
             child: Text(
               '仅索引文字版页面与已扫描页面；图片书与未扫描页不在搜索结果中',
               style: theme.textTheme.bodySmall?.copyWith(
@@ -186,7 +198,7 @@ class _ResultsList extends ConsumerWidget {
         final row = rows[index];
         if (row is int) {
           return Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            padding: const EdgeInsets.fromLTRB(0, 12, 0, 4),
             child: Text(
               titles[row] ?? '书籍 #$row',
               style: theme.textTheme.titleSmall?.copyWith(
@@ -201,6 +213,7 @@ class _ResultsList extends ConsumerWidget {
         return ListTile(
           dense: true,
           leading: const Icon(LucideIcons.fileText, size: 20),
+          contentPadding: EdgeInsets.zero,
           title: Text('第 ${hit.page + 1} 页', style: theme.textTheme.bodySmall),
           subtitle: _SnippetText(snippet: hit.snippet, query: query),
           onTap: () => onOpen(hit, query),

@@ -251,16 +251,10 @@ void main() {
         final bar =
             tester.widget<Container>(find.byKey(const Key('title-bar')));
         final decoration = bar.decoration as BoxDecoration;
-        expect(decoration.color, theme.colorScheme.surface);
-        final border = decoration.border as Border?;
-        if (skin == AppSkin.warm) {
-          // Warm keeps the cream title bar seamless.
-          expect(border, isNull);
-        } else {
-          expect(border, isNotNull);
-          expect(border!.bottom.width, 1);
-          expect(border.bottom.color, spec.hairline);
-        }
+        expect(decoration.color, theme.colorScheme.surfaceContainerLow);
+        final border = decoration.border as Border;
+        expect(border.bottom.width, 1);
+        expect(border.bottom.color, spec.hairline);
         expect(tester.takeException(), isNull);
       });
     }

@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/widgets/page_header.dart';
 import 'package:rbwa/data/repositories/ai_repository.dart';
 import 'package:rbwa/features/ai/pages/ai_conversations_page.dart';
 import 'package:rbwa/features/ai/providers/ai_provider.dart';
@@ -1048,6 +1050,14 @@ void main() {
   testWidgets('「AI 对话」页按书展示对话并可删除', (tester) async {
     final repo = FakeAiRepo();
     await tester.pumpWidget(_scope(const SizedBox(width: 900, height: 600, child: AiConversationsPage()), repo));
+    expect(find.byType(PageHeader), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(PageHeader),
+        matching: find.byIcon(LucideIcons.sparkles),
+      ),
+      findsOneWidget,
+    );
     final container = ProviderScope.containerOf(
       tester.element(find.byType(AiConversationsPage)),
     );

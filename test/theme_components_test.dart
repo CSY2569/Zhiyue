@@ -101,6 +101,14 @@ void main() {
         ),
       ));
       expect(tester.getSize(find.byType(DebouncedSearchField)).height, height);
+      // Typing shows the clear button; neither branch may grow the field.
+      await tester.enterText(find.byType(TextField), '量子');
+      await tester.pump();
+      expect(find.byTooltip('清空'), findsOneWidget);
+      expect(tester.getSize(find.byType(DebouncedSearchField)).height, height);
+      await tester.tap(find.byTooltip('清空'));
+      await tester.pump();
+      expect(tester.getSize(find.byType(DebouncedSearchField)).height, height);
     }
   });
 

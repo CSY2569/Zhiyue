@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:rbwa/data/repositories/search_repository.dart';
+import 'package:rbwa/core/widgets/page_header.dart';
 import 'package:rbwa/features/library/providers/library_providers.dart';
 import 'package:rbwa/features/search/providers/search_providers.dart';
 import 'package:rbwa/features/search/search_page.dart';
@@ -189,7 +190,10 @@ void main() {
     );
 
     // Initial: guide (no search performed).
+    expect(find.byType(PageHeader), findsOneWidget);
     expect(find.text('全文搜索'), findsOneWidget);
+    // The heading lives in the page header; the empty state no longer
+    // repeats it.
     expect(find.textContaining('输入关键词'), findsOneWidget);
 
     // A query with no hits -> empty state.

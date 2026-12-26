@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
 import 'package:rbwa/app.dart';
+import 'package:rbwa/core/widgets/page_header.dart';
 import 'package:rbwa/data/repositories/ai_repository.dart';
 import 'package:rbwa/data/repositories/settings_repository.dart';
 import 'package:rbwa/data/repositories/translation_repository.dart';
@@ -34,12 +35,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
 
-    // The shell title bar owns the settings title and its single back
-    // button; the page must not stack a second AppBar/back arrow below it.
+    // The shell title bar carries only the app name and the single back
+    // button; the page owns its own heading and must not stack a second
+    // AppBar/back arrow below it.
     expect(find.byType(AppTitleBar), findsOneWidget);
     expect(find.byType(AppBar), findsNothing);
+    expect(find.byType(PageHeader), findsOneWidget);
     expect(find.byTooltip('返回书库'), findsOneWidget);
     expect(find.byIcon(LucideIcons.arrowLeft), findsOneWidget);
+    expect(find.text('智阅'), findsOneWidget);
     expect(find.text('设置'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

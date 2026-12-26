@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/layout_breakpoints.dart';
+import 'package:rbwa/core/widgets/page_header.dart';
 import 'package:rbwa/data/repositories/ai_repository.dart';
 import 'package:rbwa/features/ai/providers/ai_config_provider.dart';
 import 'package:rbwa/features/bilingual/widgets/translation_settings_section.dart';
@@ -177,13 +179,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       if (_hydrateFrom(next.valueOrNull)) setState(() {});
     });
 
+    final compact = isCompactWidth(MediaQuery.sizeOf(context).width);
+    final side = compact ? 16.0 : 24.0;
     return Scaffold(
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 780),
+          constraints: const BoxConstraints(maxWidth: 860),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 48),
+            padding: EdgeInsets.fromLTRB(side, 16, side, 28),
             children: [
+              const PageHeader(title: '设置', subtitle: '外观、阅读器与 AI'),
+              const SizedBox(height: 12),
               // ---------------------------------------------------------
               // 外观
               // ---------------------------------------------------------

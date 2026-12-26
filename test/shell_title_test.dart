@@ -20,9 +20,11 @@ void main() {
       expect(titleBarInfoFor('/reader/1'), (title: '阅读器', showBack: true));
       expect(titleBarInfoFor('/reader/1', bookTitle: '量子计算'),
           (title: '量子计算', showBack: true));
-      expect(titleBarInfoFor('/settings'), (title: '设置', showBack: true));
-      expect(titleBarInfoFor('/search'), (title: '全文搜索', showBack: true));
-      expect(titleBarInfoFor('/ai-chat'), (title: 'AI 对话', showBack: true));
+      // Every non-reader destination keeps the app name in the window bar;
+      // the page owns its own heading.
+      expect(titleBarInfoFor('/settings'), (title: '智阅', showBack: true));
+      expect(titleBarInfoFor('/search'), (title: '智阅', showBack: true));
+      expect(titleBarInfoFor('/ai-chat'), (title: '智阅', showBack: true));
     });
 
     test('a null / empty book title still keeps the reader back button', () {

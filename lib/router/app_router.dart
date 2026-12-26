@@ -39,10 +39,7 @@ ShellDestination shellDestinationFor(String location) {
     ShellDestination.reader => (trimmedTitle == null || trimmedTitle.isEmpty)
         ? '阅读器'
         : trimmedTitle,
-    ShellDestination.aiChat => 'AI 对话',
-    ShellDestination.search => '全文搜索',
-    ShellDestination.settings => '设置',
-    ShellDestination.library => '智阅',
+    _ => '智阅',
   };
   return (title: title, showBack: destination != ShellDestination.library);
 }

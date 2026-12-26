@@ -35,11 +35,8 @@ class AppTitleBar extends StatelessWidget {
     final theme = Theme.of(context);
     final spec = theme.extension<SkinSpec>();
     final scheme = theme.colorScheme;
-    // The bottom rule belongs to the skin: a hairline on the paper and
-    // graphite title bars, none on the warm cream bar.
-    final ruleColor = spec?.skin == AppSkin.warm
-        ? null
-        : (spec?.hairline ?? scheme.outlineVariant);
+    final surface = scheme.surfaceContainerLow;
+    final ruleColor = spec?.hairline ?? scheme.outlineVariant;
     // Android draws its own system status bar; a 40px fake title bar with
     // minimize/maximize/close would be wrong there. Keep only a back
     // affordance when the route has a parent.
@@ -49,7 +46,10 @@ class AppTitleBar extends StatelessWidget {
         bottom: false,
         child: Container(
           height: 44,
-          color: scheme.surface,
+          decoration: BoxDecoration(
+            color: surface,
+            border: Border(bottom: BorderSide(color: ruleColor)),
+          ),
           child: Row(
             children: [
               IconButton(
@@ -58,13 +58,15 @@ class AppTitleBar extends StatelessWidget {
                 onPressed: () => navigateBack(appRouter),
               ),
               Expanded(
-                child: Text(
-                  title,
-                  style: theme.textTheme.titleSmall,
-                  overflow: TextOverflow.ellipsis,
+                child: Center(
+                  child: Text(
+                    title,
+                    style: theme.textTheme.titleSmall,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 48),
             ],
           ),
         ),
@@ -74,10 +76,8 @@ class AppTitleBar extends StatelessWidget {
       key: const Key('title-bar'),
       height: 40,
       decoration: BoxDecoration(
-        color: scheme.surface,
-        border: ruleColor == null
-            ? null
-            : Border(bottom: BorderSide(color: ruleColor)),
+        color: surface,
+        border: Border(bottom: BorderSide(color: ruleColor)),
       ),
       child: Row(
         children: [

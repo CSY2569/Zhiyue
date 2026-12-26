@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/layout_breakpoints.dart';
+import 'package:rbwa/core/widgets/app_panel.dart';
 import 'package:rbwa/core/widgets/confirm_dialog.dart';
 import 'package:rbwa/core/widgets/empty_state.dart';
+import 'package:rbwa/core/widgets/page_header.dart';
 import 'package:rbwa/features/ai/providers/ai_provider.dart';
 import 'package:rbwa/features/ai/widgets/ai_thread_tile.dart';
 import 'package:rbwa/features/ai/widgets/message_bubble.dart';
@@ -37,11 +40,32 @@ class _AiConversationsPageState extends ConsumerState<AiConversationsPage> {
 
     // Phones: a 280dp list plus a conversation pane leaves neither usable.
     // Show the list, and open a conversation as its own screen.
-    final compact =
-        PlatformHost.current.compactUi(MediaQuery.sizeOf(context).width);
+    final width = MediaQuery.sizeOf(context).width;
+    final compact = PlatformHost.current.compactUi(width);
+    final pagePadding = isCompactWidth(width) ? 16.0 : 24.0;
+    final header = PageHeader(
+      title: 'AI 对话',
+      subtitle: '按书查看历史对话',
+      currentIcon: LucideIcons.sparkles,
+      currentIconTooltip: 'AI 对话',
+    );
     if (compact) {
       if (selected == null) {
-        return _threadList(threads, compact: true);
+        return Scaffold(
+          body: SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(pagePadding, 16, pagePadding, 0),
+                  child: header,
+                ),
+                const SizedBox(height: 12),
+                Expanded(child: _threadList(threads, compact: true)),
+              ],
+            ),
+          ),
+        );
       }
       return Column(
         children: [
@@ -79,22 +103,36 @@ class _AiConversationsPageState extends ConsumerState<AiConversationsPage> {
     }
 
     // The desktop page is not inside a Scaffold, so it must paint its own
-    // surface: without this the right pane (EmptyState has no background of
-    // its own) rendered transparent and the window showed through as black.
+    // surface. AppPanel supplies the surface, border, radius and shadow for
+    // the two-pane content below the page header.
     return Material(
       color: Theme.of(context).colorScheme.surface,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Left: books with conversations.
-          _threadList(threads, compact: false),
-          // Right: the selected book's full conversation.
-          Expanded(
-            child: selected == null
-                ? const _NoSelection()
-                : _conversation(selected),
-          ),
-        ],
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(pagePadding, 16, pagePadding, 28),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            header,
+            const SizedBox(height: 12),
+            Expanded(
+              child: AppPanel(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Left: books with conversations.
+                    _threadList(threads, compact: false),
+                    // Right: the selected book's full conversation.
+                    Expanded(
+                      child: selected == null
+                          ? const _NoSelection()
+                          : _conversation(selected),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -128,10 +166,9 @@ class _AiConversationsPageState extends ConsumerState<AiConversationsPage> {
             ],
           );
     if (!compact) {
-      return Material(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
-        child: Container(
-          width: 280,
+      return SizedBox(
+        width: 280,
+        child: DecoratedBox(
           decoration: BoxDecoration(
             border: Border(
               right: BorderSide(
@@ -139,13 +176,17 @@ class _AiConversationsPageState extends ConsumerState<AiConversationsPage> {
               ),
             ),
           ),
-          child: list,
+          // The panel paints the surface above the page's Material; give the
+          // rows their own transparent ink surface so ripples and backgrounds
+          // are not hidden behind the panel's DecoratedBox.
+          child: Material(
+            type: MaterialType.transparency,
+            child: list,
+          ),
         ),
       );
     }
-    return Scaffold(
-      body: SafeArea(child: list),
-    );
+    return list;
   }
 
   /// One window's messages.
