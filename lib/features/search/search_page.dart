@@ -90,6 +90,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     return Scaffold(
       body: SafeArea(
         child: Column(
+          // Stretch so the PageHeader and search field start at the page's
+          // side margin instead of being centered by the default alignment.
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
               padding: EdgeInsets.fromLTRB(side, 16, side, 0),

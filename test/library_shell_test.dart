@@ -67,6 +67,9 @@ void main() {
     expect(title.style?.fontSize, 20);
     expect(title.style?.fontFamily, theme.textTheme.titleLarge?.fontFamily);
     expect(title.style?.fontFamily, 'ZhiYueSerif');
+    // The title group is left-aligned at the content margin (docked rail 208
+    // + the 24px desktop side padding), not centered by the content Column.
+    expect(tester.getTopLeft(titlePill).dx, 208 + 24);
 
     final pillWidgets = tester.widgetList<NavPillButton>(pills).toList();
     final libraryPill = pillWidgets.singleWhere(
@@ -105,6 +108,8 @@ void main() {
     // Toolbar: search field + the one format filter, below the title row.
     final search = find.byType(DebouncedSearchField);
     expect(search, findsOneWidget);
+    // The toolbar group (search + filter) starts at the same left margin.
+    expect(tester.getTopLeft(search).dx, 208 + 24);
     expect(
       tester.getTopLeft(search).dy,
       greaterThan(tester.getBottomLeft(titlePill).dy),
@@ -171,6 +176,15 @@ void main() {
       tester,
     ) async {
       await pumpApp(tester, const Size(640, 800));
+
+      // Compact drops the rail; the title group still starts at the 16px
+      // content margin instead of being centered.
+      final compactTitle = find.ancestor(
+        of: find.text('我的书库'),
+        matching: find.byType(NavPillButton),
+      );
+      expect(compactTitle, findsOneWidget);
+      expect(tester.getTopLeft(compactTitle).dx, 16);
 
       final menu = find.byTooltip('打开书库分类');
       expect(menu, findsOneWidget);

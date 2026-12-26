@@ -203,4 +203,34 @@ void main() {
     expect(find.text('没有找到结果'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('desktop: page header starts at the 24px side margin', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 700);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          searchRepositoryProvider.overrideWithValue(
+            _FakeSearchRepo(const []),
+          ),
+          libraryBooksProvider.overrideWith(_FakeBooksNotifier.new),
+        ],
+        child: const MaterialApp(home: SearchPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final header = find.byType(PageHeader);
+    expect(header, findsOneWidget);
+    // The header fills the page width and the title starts at the margin,
+    // instead of the shrink-wrapped PageHeader being centered by the Column.
+    expect(tester.getTopLeft(header).dx, 24);
+    expect(tester.getTopLeft(find.text('全文搜索')).dx, 24);
+    expect(tester.getTopLeft(find.byType(TextField)).dx, 24);
+    expect(tester.takeException(), isNull);
+  });
 }

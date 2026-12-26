@@ -65,6 +65,10 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     final content = KeyedSubtree(
       key: _contentKey,
       child: Column(
+        // Stretch so the title row and toolbar fill the content width and
+        // their shrink-wrapping children align to the page's left margin
+        // instead of being centered by the Column's default center alignment.
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _LibraryHeader(
             total: allBooks?.length,
