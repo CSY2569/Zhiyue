@@ -58,6 +58,7 @@
 | Modify `lib/core/widgets/app_overlay.dart` | Task 7 去掉旧按钮形态回退与 Golden 回退 |
 | Modify `lib/core/theme/layout_metrics.dart` | Task 6 卡片高度；Task 7 删除不再引用的旧圆角/阴影/栏宽/页边距 helper |
 | Modify `lib/features/settings/widgets/appearance_section.dart` | 皮肤说明文字去掉「组件风格」；Task 2 |
+| Modify `lib/core/widgets/text_input_dialog.dart` | 标签移到字段上方、单行 36；Task 2 |
 | Modify `scripts/visual/skin_screenshots_test.dart` | 注释/截图说明随统一卡片更新；Task 8 |
 | Modify `docs/superpowers/specs/2026-12-25-app-skins-design.md`、`README.md`、`docs/PRODUCT.md`、`docs/FEATURES.md`、`docs/design/skins/README.md` | Task 8 文档与验收清单 |
 | Create `test/theme_components_test.dart` | 主题组件、输入高度、focus halo、分段高度；Task 2 |
@@ -296,6 +297,7 @@ existing warm palette and accent."
 - Modify: `lib/features/settings/widgets/settings_widgets.dart`
 - Modify: `lib/features/ai/widgets/ai_composer_field.dart`
 - Modify: `lib/features/settings/widgets/appearance_section.dart`（说明文字去掉「组件风格」）
+- Modify: `lib/core/widgets/text_input_dialog.dart`（标签移到字段上方；单行 36）
 - Test: `test/theme_components_test.dart`（新）、`test/settings_skin_test.dart`、`test/overlay_style_test.dart`、`test/ai_surfaces_skin_test.dart`、`test/skin_interaction_test.dart`、`test/app_skin_components_test.dart`
 
 **Interfaces:**
@@ -616,7 +618,7 @@ segmentedButtonTheme: SegmentedButtonThemeData(
   - `DebouncedSearchField`: add `this.height = 36` and `final double height`; wrap the TextField in `SizedBox(height: widget.height, ...)` and set `contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0)` plus `prefixIconConstraints` / `suffixIconConstraints` sized for 32 high. If the layout still exceeds the target, set the decoration's `constraints: BoxConstraints.tightFor(height: widget.height)` instead of the outer SizedBox. The visible result must be exactly 36/40.
   - `SettingsTextField`: move the label above the field (`Column` with label text at `labelMedium`, `onSurfaceVariant`, w600, 6px gap). Remove `labelText` from the decoration. For `maxLines == 1`, set the decoration's `constraints: BoxConstraints.tightFor(height: 36)` and horizontal content padding 12; for multi-line, keep natural height and vertical padding 10. Keep the existing vertical padding of 6 around the column.
   - `AiComposerField`: keep `border: null` on its decoration so the theme owns chrome; set the decoration's `constraints: BoxConstraints(minHeight: 38)` for the single-line case and `maxLines` behavior unchanged. Do not use a fixed max height because Shift+Enter can grow the field.
-  - Do not convert `TextInputDialog`'s floating label in this task.
+  - `TextInputDialog`: when `widget.label != null`, render the label above the field (`labelMedium`, `onSurfaceVariant`, w600, 6px gap) instead of `InputDecoration.labelText`. For `maxLines == 1`, use the same 36px tight field constraint and horizontal padding 12; multi-line keeps natural height. Keep the dialog title/actions and controller behavior unchanged. Update `test/overlay_style_test.dart` to find the label as text rather than `decoration.labelText` and to expect the 36px field height for the single-line case.
 
 - [ ] **Step 6: Run all tests.**
 
@@ -632,7 +634,7 @@ git checkout -- pubspec.lock 2>/dev/null || true
 - [ ] **Step 7: Commit.**
 
 ```bash
-git add lib/core/theme/halo_input_border.dart lib/core/theme/app_theme.dart lib/core/widgets/search_field.dart lib/features/settings/widgets/settings_widgets.dart lib/features/ai/widgets/ai_composer_field.dart lib/features/settings/widgets/appearance_section.dart test/theme_components_test.dart test/settings_skin_test.dart test/overlay_style_test.dart test/ai_surfaces_skin_test.dart test/skin_interaction_test.dart test/app_skin_components_test.dart
+git add lib/core/theme/halo_input_border.dart lib/core/theme/app_theme.dart lib/core/widgets/search_field.dart lib/core/widgets/text_input_dialog.dart lib/features/settings/widgets/settings_widgets.dart lib/features/ai/widgets/ai_composer_field.dart lib/features/settings/widgets/appearance_section.dart test/theme_components_test.dart test/settings_skin_test.dart test/overlay_style_test.dart test/ai_surfaces_skin_test.dart test/skin_interaction_test.dart test/app_skin_components_test.dart
 git commit -m "feat(theme): unify inputs, buttons and segmented controls
 
 All skins now use boxed card-filled inputs with a shared focus halo,
@@ -656,7 +658,7 @@ shadow token for input focus."
   - `NavPillButton({String? label, IconData? icon, VoidCallback? onPressed, String? tooltip, bool selected = false, bool emphasizeTitle = false, String? semanticLabel})`
   - `PageHeader({String title, String? subtitle, IconData? currentIcon, String? currentIconTooltip, Widget? trailing})`
   - `AppPanel({Widget child, Color? color, double? radius, bool shadow = true, bool border = true})`
-- `NavPillButton` is exactly 36 high (icon-only 36×36), radius 10, 20px icon, card background + hairline at rest, `accentContainer` + `onAccentContainer` when selected, accent border on interactive hover, theme hover/pressed overlays, and `AppFocusRing` around interactive buttons. `onPressed: null` renders the same selected pill as a non-interactive current-page marker.
+- `NavPillButton` is exactly 36 high (icon-only 36×36), radius 10, 20px icon, card background + hairline at rest, `accentContainer` + `onAccentContainer` when selected, accent border on interactive hover, theme hover/pressed overlays, and `AppFocusRing` around interactive buttons. The home title/library buttons and the current-page icon use no-op callbacks so all four home pills and the current secondary-page icon share the same hover/pressed/focus behavior; `PageHeader` therefore passes `onPressed: () {}` for its selected current icon. The widget still supports `onPressed: null` for a purely informational pill.
 
 - [ ] **Step 1: Write failing widget tests.** Create `test/shared_chrome_widgets_test.dart`. Cover:
   - Icon-only button is 36×36, has a 20px icon, selected background is `theme.colorScheme.primaryContainer`, selected icon color is `onPrimaryContainer`, and a tap calls the callback.
@@ -826,6 +828,7 @@ class PageHeader extends StatelessWidget {
                 icon: currentIcon,
                 tooltip: currentIconTooltip ?? title,
                 selected: true,
+                onPressed: () {},
               ),
             if (trailing != null) trailing!,
           ],
