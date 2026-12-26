@@ -8,8 +8,16 @@ import 'package:rbwa/core/lru_cache.dart';
 import 'package:rbwa/data/repositories/reader_repository.dart';
 import 'package:rbwa/features/reader/providers/image_decoder.dart';
 
-/// Cache key: (bookId, page, renderZoom). Pages are 0-indexed.
-typedef _CacheKey = ({int bookId, int page, double renderZoom});
+/// Cache key: (bookId, page, renderZoom, dpiScale). Pages are 0-indexed.
+/// The DPI/render scale is part of the key: moving the window to a monitor
+/// with a different device pixel ratio must not reuse a bitmap rendered for
+/// the previous DPR.
+typedef _CacheKey = ({
+  int bookId,
+  int page,
+  double renderZoom,
+  double dpiScale,
+});
 
 /// LRU bitmap cache for rendered PDF pages (TECH_ROADMAP §3.1).
 ///
@@ -58,7 +66,6 @@ class BitmapCache {
 
   static const int _maxEntries = 20;
   static const double _minZoom = 0.5;
-  static const double _maxZoom = 4.0;
 
   /// Renders are serialized (pdfium has one global lock anyway) through a
   /// priority queue so a burst of cacheExtent neighbours can never delay the
@@ -82,28 +89,38 @@ class BitmapCache {
   int get length => _cache.length;
   int get bytes => _cache.bytes;
 
-  /// Quantizes a zoom factor UP to a 0.5 step within [0.5, 4.0].
+  /// Quantizes a zoom factor UP to a 0.5 step within [0.5, maxZoom]
+  /// ([maxZoom] defaults to 4.0). Callers that need physical 400% pass the
+  /// calibrated maximum from `readerMaxRenderScaleProvider`.
   /// Multiple zooms sharing a tier reuse the same cached bitmap, and the
   /// bitmap is never smaller than the display needs (so the sharpen pass is
   /// a no-op for the common case).
-  static double quantizeZoom(double zoom) {
+  static double quantizeZoom(double zoom, {double maxZoom = 4.0}) {
     final q = (zoom * 2).ceil() / 2;
-    return q.clamp(_minZoom, _maxZoom);
+    return q.clamp(_minZoom, maxZoom);
   }
 
   /// Returns the cached image for the page, or renders + caches it.
   /// `zoom` is the user zoom; the tier is quantized internally. `dpiScale`
   /// is the device pixel ratio for high-DPI output. Concurrent calls for the
-  /// same key share a single in-flight render.
+  /// same key share a single in-flight render. [maxZoom] bounds the tier
+  /// (default 4.0); pass the calibrated maximum where physical 400% is
+  /// possible.
   Future<ui.Image?> getOrFetch({
     required int bookId,
     required int page,
     required double zoom,
     required double dpiScale,
+    double maxZoom = 4.0,
     int priority = 1,
   }) async {
-    final renderZoom = quantizeZoom(zoom);
-    final key = (bookId: bookId, page: page, renderZoom: renderZoom);
+    final renderZoom = quantizeZoom(zoom, maxZoom: maxZoom);
+    final key = (
+      bookId: bookId,
+      page: page,
+      renderZoom: renderZoom,
+      dpiScale: dpiScale,
+    );
 
     // Cache hit: refreshes recency.
     final cached = _cache.get(key);
