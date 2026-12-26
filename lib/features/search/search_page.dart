@@ -181,7 +181,7 @@ class _ResultsList extends ConsumerWidget {
     }
 
     return ListView.builder(
-      padding: EdgeInsets.fromLTRB(side, 0, side, 24),
+      padding: EdgeInsets.fromLTRB(side, 0, side, 28),
       itemCount: rows.length + 1,
       itemBuilder: (context, index) {
         if (index == rows.length) {

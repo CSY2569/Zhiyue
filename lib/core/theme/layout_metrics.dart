@@ -1,22 +1,23 @@
-/// Golden-ratio layout metrics.
+/// Layout metrics and helpers.
 ///
 /// Why a token file instead of scattered numbers: the library used to carry
 /// arbitrary values (220px rail, 180px cards, 12px gaps, 3:4.4 covers) that
 /// were each reasonable but did not relate to one another. Proportions that
-/// share one ratio read as "designed" even when nobody can name the ratio.
+/// share one derivation read as "designed" even when nobody can name it.
 ///
-/// Two different ratios are used, each where it is actually correct:
+/// The tokens:
 ///
 ///  * **√2 (1.414…)** for the *object* -- a book cover is a sheet of A-series
 ///    paper folded in half (A5 = 148×210mm, 32开 = 130×184mm, both ≈1:1.42),
-///    so its proportion is √2 rather than φ. Using φ made the covers ~9%
-///    taller than any real book, which is why they read as "posters".
-///  * **φ (1.618…)** for proportional math -- kept for ratio-based
-///    calculations; the docked rail and window bar take fixed sizes from the
-///    design system rather than a φ subdivision of the window.
+///    so its proportion is √2 rather than the golden ratio. A golden-ratio
+///    cover made books ~9% taller than any real one, which is why they read
+///    as "posters".
 ///  * **Fibonacci spacing** (8, 13, 21, 34, 55, 89) for *rhythm* -- each step
-///    is ≈ φ× the previous, so gaps feel consistently related instead of
+///    is ≈1.6× the previous, so gaps feel consistently related instead of
 ///    being independent pixel choices.
+///  * **Fixed design-system sizes** for the docked rail and window bar. The
+///    golden ratio is NOT used for layout math any more; the old φ / φ² / φ⁴
+///    subdivision constants were removed.
 ///
 /// The grid keeps one card size (~184dp) at every window width by solving the
 /// column count from the available width, so widening the window adds columns
@@ -25,27 +26,18 @@ library;
 
 import 'package:flutter/material.dart' show ThemeData;
 
-/// Golden-ratio layout constants and helpers.
+/// Layout constants and helpers.
 abstract final class Golden {
-  /// The golden ratio.
-  static const double phi = 1.6180339887498949;
-
-  /// φ² ≈ 2.618.
-  static const double phi2 = 2.6180339887498949;
-
-  /// φ⁴ ≈ 6.854.
-  static const double phi4 = 6.854101966249685;
-
   // ---------------------------------------------------------------------
   // Spacing scale.
   //
   // s4 is the 4dp device-grid unit (hairlines, insets); from s8 up the steps
-  // are genuine Fibonacci numbers, so each is ≈ φ× the previous and the
+  // are genuine Fibonacci numbers, so each is ≈1.6× the previous and the
   // rhythm holds. Do not insert arbitrary values between them -- 5, 13, 21,
   // 34... is what makes the gaps feel related rather than hand-picked.
   // ---------------------------------------------------------------------
 
-  /// 4dp device-grid unit (not part of the φ ladder).
+  /// 4dp device-grid unit (not part of the Fibonacci ladder).
   static const double s4 = 4;
   static const double s8 = 8;
   static const double s13 = 13;
@@ -89,7 +81,7 @@ abstract final class Golden {
     return size * 1.25 * textScale;
   }
 
-  /// Default nav rail width: 128 × φ ≈ 207, rounded to 208.
+  /// Default docked nav rail width (fixed by the unified design system).
   static const double railDefaultWidth = 208;
 
   /// Ideal card width. Tuned so a **landscape tablet** (the common 10-11"

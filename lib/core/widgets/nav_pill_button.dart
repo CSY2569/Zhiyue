@@ -97,10 +97,12 @@ class _NavPillButtonState extends State<NavPillButton> {
       ),
       child: touchable,
     );
-    final labelled = Tooltip(
-      message: widget.tooltip ?? widget.label ?? widget.semanticLabel ?? '',
-      child: pill,
-    );
+    final message = widget.tooltip ?? widget.label ?? widget.semanticLabel;
+    // Icon-only markers without any message must not create an empty Tooltip.
+    final labelled =
+        message == null || message.isEmpty
+            ? pill
+            : Tooltip(message: message, child: pill);
     final semantic = Semantics(
       button: interactive,
       selected: widget.selected,

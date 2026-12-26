@@ -39,6 +39,19 @@ class HaloOutlineInputBorder extends OutlineInputBorder {
       );
 
   @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HaloOutlineInputBorder &&
+          other.runtimeType == runtimeType &&
+          other.haloColor == haloColor &&
+          other.haloWidth == haloWidth &&
+          super == other;
+
+  @override
+  int get hashCode =>
+      Object.hash(runtimeType, super.hashCode, haloColor, haloWidth);
+
+  @override
   void paint(
     Canvas canvas,
     Rect rect, {

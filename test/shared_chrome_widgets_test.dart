@@ -152,6 +152,14 @@ void main() {
       expect(find.byKey(const Key('focus-ring')), findsNothing);
     });
 
+    testWidgets('icon-only pill without any message builds no Tooltip',
+        (tester) async {
+      await tester.pumpWidget(host(
+        const NavPillButton(icon: LucideIcons.sparkles),
+      ));
+      expect(find.byType(Tooltip), findsNothing);
+    });
+
     testWidgets('label pill shrink-wraps so four pills stay on one row',
         (tester) async {
       const available = 400.0;

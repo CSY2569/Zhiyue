@@ -141,7 +141,7 @@ void main() {
       ],
       child: const MaterialApp(
         home: Scaffold(
-          body: SizedBox(width: 240, child: CategoryRail(width: 240)),
+          body: SizedBox(width: 208, child: CategoryRail(width: 208)),
         ),
       ),
     ));

@@ -67,7 +67,7 @@ void main() {
   });
 
   group('filter bar', () {
-    testWidgets('renders one pill per view', (tester) async {
+    testWidgets('renders the file-type segmented filter', (tester) async {
       await tester.pumpWidget(ProviderScope(
         child: MaterialApp(
           theme: AppTheme.light(),

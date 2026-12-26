@@ -6,16 +6,16 @@ void main() {
   group('golden proportions', () {
     test('cover ratio is the portrait sqrt-2 of real book pages', () {
       // A5 (148x210), 32开 (130x184) and B5 (176x250) are all within ~1% of
-      // this ratio -- φ would make every cover noticeably too tall.
+      // this ratio -- the golden ratio would make every cover too tall.
       expect(Golden.coverRatio, closeTo(0.7071, 0.001));
       expect(Golden.sqrt2 * Golden.coverRatio, closeTo(1.0, 0.001));
       expect(148 / 210, closeTo(Golden.coverRatio, 0.006));
       expect(130 / 184, closeTo(Golden.coverRatio, 0.007));
     });
 
-    test('the spacing ladder steps by roughly phi', () {
-      // s4 is the 4dp grid unit; the φ ladder starts at s8 (Fibonacci:
-      // 8, 13, 21, 34, 55, 89).
+    test('the spacing ladder steps by roughly 1.6x', () {
+      // s4 is the 4dp grid unit; the Fibonacci ladder starts at s8
+      // (8, 13, 21, 34, 55, 89).
       const ladder = [
         Golden.s8,
         Golden.s13,
@@ -111,7 +111,8 @@ void main() {
       // shorter than the old edge-to-edge cover formula.
       expect(Golden.cellHeightFor(w),
           lessThan(w / Golden.coverRatio + 9 + 14 * 1.25 * 2 + 3 + 11 * 1.2 + 2));
-      expect(inner, w - Golden.bookCardPadding * 2);
+      // Literal check of the inner cover width for the 184dp card (184 - 20).
+      expect(inner, 164);
       // Cover is taller than it is wide (a portrait book).
       expect(inner / Golden.coverRatio, greaterThan(inner));
     });

@@ -125,4 +125,21 @@ void main() {
     expect(find.text('接口地址'), findsOneWidget);
     expect(tester.getSize(find.byType(TextField)).height, 36);
   });
+
+  test('HaloOutlineInputBorder equality includes the halo color and width', () {
+    const base = HaloOutlineInputBorder(haloColor: Color(0x11000000));
+    const same = HaloOutlineInputBorder(haloColor: Color(0x11000000));
+    const otherColor = HaloOutlineInputBorder(haloColor: Color(0x22000000));
+    const otherWidth = HaloOutlineInputBorder(
+      haloColor: Color(0x11000000),
+      haloWidth: 4,
+    );
+
+    expect(base, same);
+    expect(base.hashCode, same.hashCode);
+    expect(base, isNot(otherColor));
+    expect(base, isNot(otherWidth));
+    // A halo border is not interchangeable with a plain outline border.
+    expect(base, isNot(const OutlineInputBorder()));
+  });
 }
