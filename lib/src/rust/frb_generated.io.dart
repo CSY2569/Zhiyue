@@ -315,6 +315,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   (String, String) dco_decode_record_string_string(dynamic raw);
 
   @protected
+  RestoreProgressResult dco_decode_restore_progress_result(dynamic raw);
+
+  @protected
   ScanPageResult dco_decode_scan_page_result(dynamic raw);
 
   @protected
@@ -709,6 +712,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   (String, String) sse_decode_record_string_string(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RestoreProgressResult sse_decode_restore_progress_result(
     SseDeserializer deserializer,
   );
 
@@ -1208,6 +1216,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_record_string_string(
     (String, String) self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_restore_progress_result(
+    RestoreProgressResult self,
     SseSerializer serializer,
   );
 

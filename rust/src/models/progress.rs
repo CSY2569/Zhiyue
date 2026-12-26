@@ -50,7 +50,9 @@ pub struct BookProgress {
 pub struct ReadingProgress {
     pub book_id: i64,
     pub page: i64,
-    /// Zoom factor, default 1.2 = 120% (FEATURES 3.2.1).
+    /// Zoom factor, default 1.0 = 100% of actual printed size (physical
+    /// percentage). Legacy rows may still hold the old logical-pixel basis
+    /// until `progress_repo::restore_for_scale` converts them on first read.
     pub zoom: f64,
     pub view_mode: ViewMode,
     pub updated_at: String,

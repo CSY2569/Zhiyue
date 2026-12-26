@@ -38,7 +38,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.12.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1338334227;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1501863227;
 
 // Section: executor
 
@@ -2437,6 +2437,43 @@ fn wire__crate__api__reset_outline_impl(
         },
     )
 }
+fn wire__crate__api__restore_progress_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "restore_progress",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_book_id = <i64>::sse_decode(&mut deserializer);
+            let api_scale_factor = <f64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Result::<_, ()>::Ok(crate::api::restore_progress(
+                        api_book_id,
+                        api_scale_factor,
+                    ))?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__save_outline_override_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -4416,6 +4453,19 @@ impl SseDecode for (String, String) {
     }
 }
 
+impl SseDecode for crate::api::RestoreProgressResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_progress =
+            <Option<crate::models::progress::ReadingProgress>>::sse_decode(deserializer);
+        let mut var_error = <Option<String>>::sse_decode(deserializer);
+        return crate::api::RestoreProgressResult {
+            progress: var_progress,
+            error: var_error,
+        };
+    }
+}
+
 impl SseDecode for crate::api::ScanPageResult {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -4771,26 +4821,27 @@ fn pde_ffi_dispatcher_primary_impl(
         65 => wire__crate__api__render_translated_page_impl(port, ptr, rust_vec_len, data_len),
         66 => wire__crate__api__repair_covers_impl(port, ptr, rust_vec_len, data_len),
         67 => wire__crate__api__reset_outline_impl(port, ptr, rust_vec_len, data_len),
-        68 => wire__crate__api__save_outline_override_impl(port, ptr, rust_vec_len, data_len),
-        69 => wire__crate__api__save_progress_impl(port, ptr, rust_vec_len, data_len),
-        70 => wire__crate__api__scan_page_impl(port, ptr, rust_vec_len, data_len),
-        71 => wire__crate__api__search_books_impl(port, ptr, rust_vec_len, data_len),
-        72 => wire__crate__api__search_index_status_impl(port, ptr, rust_vec_len, data_len),
-        73 => wire__crate__api__set_ai_config_impl(port, ptr, rust_vec_len, data_len),
-        74 => wire__crate__api__set_setting_impl(port, ptr, rust_vec_len, data_len),
-        75 => wire__crate__api__set_translation_config_impl(port, ptr, rust_vec_len, data_len),
-        76 => wire__crate__api__start_book_translation_impl(port, ptr, rust_vec_len, data_len),
-        77 => wire__crate__api__stream_chat_impl(port, ptr, rust_vec_len, data_len),
-        78 => wire__crate__api__stream_vision_png_impl(port, ptr, rust_vec_len, data_len),
-        79 => wire__crate__api__template_default_text_impl(port, ptr, rust_vec_len, data_len),
-        80 => wire__crate__api__toggle_favorite_impl(port, ptr, rust_vec_len, data_len),
-        81 => wire__crate__api__touch_last_opened_impl(port, ptr, rust_vec_len, data_len),
-        82 => wire__crate__api__translate_book_impl(port, ptr, rust_vec_len, data_len),
-        83 => wire__crate__api__translate_page_text_impl(port, ptr, rust_vec_len, data_len),
-        84 => wire__crate__api__uninstall_engine_impl(port, ptr, rust_vec_len, data_len),
-        85 => wire__crate__api__update_annotation_content_impl(port, ptr, rust_vec_len, data_len),
-        86 => wire__crate__api__update_image_annotation_impl(port, ptr, rust_vec_len, data_len),
-        87 => wire__crate__api__update_page_ocr_lines_impl(port, ptr, rust_vec_len, data_len),
+        68 => wire__crate__api__restore_progress_impl(port, ptr, rust_vec_len, data_len),
+        69 => wire__crate__api__save_outline_override_impl(port, ptr, rust_vec_len, data_len),
+        70 => wire__crate__api__save_progress_impl(port, ptr, rust_vec_len, data_len),
+        71 => wire__crate__api__scan_page_impl(port, ptr, rust_vec_len, data_len),
+        72 => wire__crate__api__search_books_impl(port, ptr, rust_vec_len, data_len),
+        73 => wire__crate__api__search_index_status_impl(port, ptr, rust_vec_len, data_len),
+        74 => wire__crate__api__set_ai_config_impl(port, ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__set_setting_impl(port, ptr, rust_vec_len, data_len),
+        76 => wire__crate__api__set_translation_config_impl(port, ptr, rust_vec_len, data_len),
+        77 => wire__crate__api__start_book_translation_impl(port, ptr, rust_vec_len, data_len),
+        78 => wire__crate__api__stream_chat_impl(port, ptr, rust_vec_len, data_len),
+        79 => wire__crate__api__stream_vision_png_impl(port, ptr, rust_vec_len, data_len),
+        80 => wire__crate__api__template_default_text_impl(port, ptr, rust_vec_len, data_len),
+        81 => wire__crate__api__toggle_favorite_impl(port, ptr, rust_vec_len, data_len),
+        82 => wire__crate__api__touch_last_opened_impl(port, ptr, rust_vec_len, data_len),
+        83 => wire__crate__api__translate_book_impl(port, ptr, rust_vec_len, data_len),
+        84 => wire__crate__api__translate_page_text_impl(port, ptr, rust_vec_len, data_len),
+        85 => wire__crate__api__uninstall_engine_impl(port, ptr, rust_vec_len, data_len),
+        86 => wire__crate__api__update_annotation_content_impl(port, ptr, rust_vec_len, data_len),
+        87 => wire__crate__api__update_image_annotation_impl(port, ptr, rust_vec_len, data_len),
+        88 => wire__crate__api__update_page_ocr_lines_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -5679,6 +5730,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::models::progress::ReadingProgress>
     for crate::models::progress::ReadingProgress
 {
     fn into_into_dart(self) -> crate::models::progress::ReadingProgress {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::RestoreProgressResult {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.progress.into_into_dart().into_dart(),
+            self.error.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::RestoreProgressResult
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::RestoreProgressResult>
+    for crate::api::RestoreProgressResult
+{
+    fn into_into_dart(self) -> crate::api::RestoreProgressResult {
         self
     }
 }
@@ -6902,6 +6974,14 @@ impl SseEncode for (String, String) {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.0, serializer);
         <String>::sse_encode(self.1, serializer);
+    }
+}
+
+impl SseEncode for crate::api::RestoreProgressResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<crate::models::progress::ReadingProgress>>::sse_encode(self.progress, serializer);
+        <Option<String>>::sse_encode(self.error, serializer);
     }
 }
 

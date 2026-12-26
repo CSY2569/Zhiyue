@@ -152,6 +152,19 @@ fn has_column(conn: &Connection, table: &str, column: &str) -> AppResult<bool> {
     Ok(false)
 }
 
+/// Whether [table] exists in this database.
+///
+/// Guards migrations that must touch a table some focused migration tests
+/// build partial databases without; production always runs `SCHEMA_SQL` first.
+fn has_table(conn: &Connection, table: &str) -> bool {
+    conn.query_row(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1",
+        rusqlite::params![table],
+        |_| Ok(()),
+    )
+    .is_ok()
+}
+
 /// Migration gate: `SCHEMA_SQL` always reflects the latest schema (new
 /// databases create it directly), while older databases walk a version chain
 /// of ALTER statements here. Each migration runs exactly once, then the new
@@ -304,6 +317,14 @@ fn migrate_body(conn: &Connection) -> AppResult<()> {
             tracing::info!("migrating schema 11 -> 12 (book_outline_overrides)");
             record_version(conn)?;
         }
+        Some(12) => {
+            // v13 adds `reading_progress.zoom_basis`. The column itself is
+            // added by the guarded ALTER below, after the match, so it also
+            // heals a database interrupted mid-upgrade and covers chains that
+            // jump straight here from an earlier version.
+            tracing::info!("migrating schema 12 -> 13 (reading_progress.zoom_basis)");
+            record_version(conn)?;
+        }
         Some(v) => {
             tracing::warn!(
                 recorded = v,
@@ -311,6 +332,16 @@ fn migrate_body(conn: &Connection) -> AppResult<()> {
                 "schema version mismatch -- migration not yet implemented"
             );
         }
+    }
+
+    // v13: existing progress rows are legacy until they are first opened.
+    // Guard the table because some focused migration tests build partial
+    // databases; production always runs SCHEMA_SQL first.
+    if has_table(conn, "reading_progress") && !has_column(conn, "reading_progress", "zoom_basis")? {
+        conn.execute_batch(
+            "ALTER TABLE reading_progress ADD COLUMN \
+             zoom_basis INTEGER NOT NULL DEFAULT 1;",
+        )?;
     }
 
     // Per-book window indexes (v3). Must run after the ALTER above on old
@@ -792,6 +823,67 @@ mod tests {
         .unwrap();
 
         // Idempotent once up to date.
+        migrate(&conn).unwrap();
+    }
+
+    /// A v12-era database: reading_progress still lacks `zoom_basis`.
+    fn v12_progress_db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(SCHEMA_SQL).unwrap();
+        conn.execute_batch(
+            "ALTER TABLE reading_progress DROP COLUMN zoom_basis;
+             DELETE FROM schema_version;
+             INSERT INTO schema_version (version) VALUES (12);
+             INSERT INTO books (id, title, original_path, stored_path, file_type) \
+                 VALUES (1, 'b', '/o', '/s', 'pdf');
+             INSERT INTO reading_progress \
+                 (book_id, page, zoom, view_mode, updated_at) \
+                 VALUES (1, 7, 2.4, 'double_page', '2020-01-01 00:00:00');",
+        )
+        .unwrap();
+        conn
+    }
+
+    #[test]
+    fn migrate_v12_to_v13_marks_existing_progress_legacy() {
+        let conn = v12_progress_db();
+        migrate(&conn).unwrap();
+
+        let v: u32 = conn
+            .query_row("SELECT MAX(version) FROM schema_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(v, SCHEMA_VERSION);
+        assert!(has_column(&conn, "reading_progress", "zoom_basis").unwrap());
+
+        let (zoom, basis): (f64, i64) = conn
+            .query_row(
+                "SELECT zoom, zoom_basis FROM reading_progress WHERE book_id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert!((zoom - 2.4).abs() < 1e-9);
+        assert_eq!(basis, 1);
+
+        // A save performed after the upgrade is in the new (physical) basis.
+        crate::db::repository::progress::save(
+            &conn,
+            1,
+            9,
+            1.0,
+            crate::models::progress::ViewMode::Single,
+        )
+        .unwrap();
+        let basis: i64 = conn
+            .query_row(
+                "SELECT zoom_basis FROM reading_progress WHERE book_id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(basis, 2);
+
+        // Idempotent.
         migrate(&conn).unwrap();
     }
 }

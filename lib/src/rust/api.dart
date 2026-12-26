@@ -275,8 +275,27 @@ Future<int> resetOutline({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiResetOutline(bookId: bookId);
 
 /// Load the saved reading position for a book. Returns `None` on first open.
+///
+/// Raw read-only access: it returns the stored zoom verbatim, including
+/// legacy-basis rows. The reader MUST use [restore_progress] instead, which
+/// converts a legacy zoom once using the current display scale factor.
 Future<ReadingProgress?> getProgress({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiGetProgress(bookId: bookId);
+
+/// Restore saved progress, converting a legacy zoom exactly once by the
+/// current display scale factor (`K`).
+///
+/// Errors are carried in the sentinel field (never `Result` over FRB): on
+/// error `progress` is `None` and the reader aborts opening rather than
+/// displaying a wrong zoom. The conversion and its basis update commit
+/// atomically in the repository.
+Future<RestoreProgressResult> restoreProgress({
+  required PlatformInt64 bookId,
+  required double scaleFactor,
+}) => RustLib.instance.api.crateApiRestoreProgress(
+  bookId: bookId,
+  scaleFactor: scaleFactor,
+);
 
 /// Last-read page of every book, for the library shelf's progress line.
 /// Books without saved progress are absent (the card shows 0 / total).
@@ -1063,6 +1082,25 @@ class PageRenderResult {
           width == other.width &&
           height == other.height &&
           rgba == other.rgba &&
+          error == other.error;
+}
+
+/// Result of restoring reading progress for the current display scale.
+class RestoreProgressResult {
+  final ReadingProgress? progress;
+  final String? error;
+
+  const RestoreProgressResult({this.progress, this.error});
+
+  @override
+  int get hashCode => progress.hashCode ^ error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RestoreProgressResult &&
+          runtimeType == other.runtimeType &&
+          progress == other.progress &&
           error == other.error;
 }
 

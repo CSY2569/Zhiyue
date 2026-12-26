@@ -32,7 +32,9 @@ class ReadingProgress {
   final PlatformInt64 bookId;
   final PlatformInt64 page;
 
-  /// Zoom factor, default 1.2 = 120% (FEATURES 3.2.1).
+  /// Zoom factor, default 1.0 = 100% of actual printed size (physical
+  /// percentage). Legacy rows may still hold the old logical-pixel basis
+  /// until `progress_repo::restore_for_scale` converts them on first read.
   final double zoom;
   final ViewMode viewMode;
   final String updatedAt;

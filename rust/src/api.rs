@@ -982,9 +982,43 @@ pub fn reset_outline(book_id: i64) -> i32 {
 // -----------------------------------------------------------------------------
 
 /// Load the saved reading position for a book. Returns `None` on first open.
+///
+/// Raw read-only access: it returns the stored zoom verbatim, including
+/// legacy-basis rows. The reader MUST use [restore_progress] instead, which
+/// converts a legacy zoom once using the current display scale factor.
 pub fn get_progress(book_id: i64) -> Option<ReadingProgress> {
     let conn = db::db();
     progress_repo::get(&conn, book_id).ok().flatten()
+}
+
+/// Result of restoring reading progress for the current display scale.
+pub struct RestoreProgressResult {
+    pub progress: Option<ReadingProgress>,
+    pub error: Option<String>,
+}
+
+/// Restore saved progress, converting a legacy zoom exactly once by the
+/// current display scale factor (`K`).
+///
+/// Errors are carried in the sentinel field (never `Result` over FRB): on
+/// error `progress` is `None` and the reader aborts opening rather than
+/// displaying a wrong zoom. The conversion and its basis update commit
+/// atomically in the repository.
+pub fn restore_progress(book_id: i64, scale_factor: f64) -> RestoreProgressResult {
+    let conn = db::db();
+    match progress_repo::restore_for_scale(&conn, book_id, scale_factor) {
+        Ok(progress) => RestoreProgressResult {
+            progress,
+            error: None,
+        },
+        Err(e) => {
+            tracing::warn!(?e, "restore_progress failed");
+            RestoreProgressResult {
+                progress: None,
+                error: Some(e.to_string()),
+            }
+        }
+    }
 }
 
 /// Last-read page of every book, for the library shelf's progress line.
