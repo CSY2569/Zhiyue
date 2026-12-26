@@ -29,7 +29,7 @@
 - **完全离线 OCR**：rapidocr-core（PP-OCRv4 det/cls/rec，ONNX Runtime 静态链接），高精度 + 快速双模式，模型随安装包内置（~210MB）。引擎懒加载、**单活动模式**（两套模型不叠加常驻），离开阅读器 / 系统内存压力时释放，下次扫描按需重载。
 - **AI 侧**：OpenAI 兼容协议（BYOK，可配 DeepSeek / Kimi / 通义等），流式对话 + 自由截图多模态识图。历史**懒加载 + 有界驻留**（最多 3 个窗口的消息在内存）；流式期间纯文本渲染，完成后一次性渲染 Markdown + LaTeX。
 - **占用控制**：页面位图按字节预算驱逐（移动 96MB / 桌面 192MB），译文页 64MB、全局 ImageCache 32MB；离开阅读器即释放全部解码缓存与 Rust 文档句柄；重活一律 `spawn_blocking`，不饿死异步流。审查与实施记录见 [`OPTIMIZATION_REPORT.md`](OPTIMIZATION_REPORT.md)。
-- **三套界面皮肤**：纸本编辑 / 石墨工具 / 暖纸手账（设置 → 外观），默认纸本编辑；三套皮肤共用同一套页面骨架、组件结构、圆角与阴影，只在色板、标题字体（A 宋体，B/C 系统无衬线）与强调色上区分：A/B 使用雾蓝 Mist，C 保留暖色强调。阅读页配色（纸白/羊皮纸/暗夜）仍独立设置。书库、阅读器工具条与侧栏、批注浮层、AI 面板/结果卡、双语对照、搜索与截图界面均应用同一套组件结构并随皮肤切换配色。三套皮肤 × 浅/深截图的生成方式与手动验收清单见 [`docs/design/skins/README.md`](docs/design/skins/README.md)。
+- **三套界面皮肤**：纸本编辑 / 石墨工具 / 暖纸手账（设置 → 外观），默认纸本编辑；三套皮肤共用同一套页面骨架、组件结构、圆角与阴影，只在色板、标题字体（A 宋体，B/C 系统无衬线）、数字字形（B 使用等宽表格数字）与强调色上区分：A/B 使用雾蓝 Mist，C 保留暖色强调。阅读页配色（纸白/羊皮纸/暗夜）仍独立设置。书库、阅读器工具条与侧栏、批注浮层、AI 面板/结果卡、双语对照、搜索与截图界面均应用同一套组件结构并随皮肤切换配色。三套皮肤 × 浅/深截图的生成方式与手动验收清单见 [`docs/design/skins/README.md`](docs/design/skins/README.md)。
 - **目标平台**（三条线，共用同一套 `lib/` + `rust/`）：
   - **Windows 桌面**：可构建（2026-11-26 实机验证），与 Linux 线共享同一套代码；对照阅读因缺 RetainPDF 引擎不可用，详见 [`docs/PLATFORMS.md`](docs/PLATFORMS.md)；
   - **Linux 桌面**（Arch / Debian / Ubuntu / Fedora 等，打包与依赖细节见 [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md)）；
