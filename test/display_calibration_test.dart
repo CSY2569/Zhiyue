@@ -127,6 +127,39 @@ void main() {
     },
   );
 
+  test(
+    'a monitor move uses the new monitor auto state when it has no override',
+    () async {
+      final a = const MonitorMetrics(
+        id: 'a',
+        logicalWidth: 2560,
+        logicalHeight: 1440,
+      );
+      final b = const MonitorMetrics(
+        id: 'b',
+        logicalWidth: 2048,
+        logicalHeight: 1280,
+      );
+      final source = FakeMonitorMetricsSource(a);
+      final store = _GatedSaveStore({'a': 1.02});
+      final c = DisplayCalibrationController(source: source, store: store);
+      await c.initialize();
+
+      final save = c.saveManualMultiplier(1.05);
+      await store.saveStarted.future;
+      source.metrics = b;
+      await c.refreshIfReady();
+      expect(c.state.monitorId, 'b');
+
+      store.saveGate.complete();
+      expect(await save, isTrue);
+      expect(store.overrides, {'a': 1.05});
+      expect(c.state.monitorId, 'b');
+      expect(c.state.multiplier, 1.0);
+      expect(c.state.manualOverride, isFalse);
+    },
+  );
+
   test('saves and clears the manual multiplier', () async {
     final source = FakeMonitorMetricsSource(
       const MonitorMetrics(id: 'a', logicalWidth: 2560, logicalHeight: 1440),
@@ -532,6 +565,17 @@ void main() {
     test('an unsupported document version is unreadable', () async {
       final settings = FakeSettings({
         _storeKey: '{"version":2,"overrides":{"a":{"multiplier":1.02}}}',
+      });
+      final store = SettingsDisplayCalibrationStore(settings);
+      await expectLater(
+        store.loadOverrides(),
+        throwsA(isA<DisplayCalibrationLoadException>()),
+      );
+    });
+
+    test('a present but null document version is unreadable', () async {
+      final settings = FakeSettings({
+        _storeKey: '{"version":null,"overrides":{"a":{"multiplier":1.02}}}',
       });
       final store = SettingsDisplayCalibrationStore(settings);
       await expectLater(

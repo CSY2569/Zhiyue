@@ -188,8 +188,9 @@ class SettingsDisplayCalibrationStore implements DisplayCalibrationStore {
       return const {};
     }
     if (decoded is! Map) return const {};
+    if (!decoded.containsKey('version')) return const {};
     final version = decoded['version'];
-    if (version != null && version != _documentVersion) {
+    if (version != _documentVersion) {
       // A future version may change the document shape. Do not collapse it to
       // an empty map: the next save would overwrite data this build does not
       // understand.
@@ -197,7 +198,6 @@ class SettingsDisplayCalibrationStore implements DisplayCalibrationStore {
         UnsupportedError('unsupported calibration document version $version'),
       );
     }
-    if (version == null) return const {};
     final overrides = decoded['overrides'];
     if (overrides is! Map) return const {};
 

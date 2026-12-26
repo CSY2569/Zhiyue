@@ -544,7 +544,7 @@ Dart 侧的统一通道：`SettingsRepository.getSetting/setSetting`（`lib/data
 
 1. `schema.rs`：在 `SCHEMA_SQL`（`schema.rs:85-334`）中**按依赖顺序**追加 `CREATE TABLE IF NOT EXISTS`（被引用表在前，见 `schema.rs:82`），紧跟其 `CREATE INDEX`。
 2. `schema.rs`：bump `SCHEMA_VERSION`（`schema.rs:40`）并在上方文档注释里补一行 `12: ...`（注释体例见 `:16-39`）。
-3. `connection.rs`：在 `migrate_body` 的 `match` 里加 `Some(11) => { ... }` 分支。**纯新增表**只需 `record_version(conn)?;` + 一句 `tracing::info!`（照抄 `:257-264` 或 `:285-291`），因为 `SCHEMA_SQL` 已在老库上执行过。
+3. `connection.rs`：在 `migrate_body` 的 `match` 里加 `Some(11) => { ... }` 分支。**纯新增表**只需 `record_version(conn)?;` + 一句 `tracing::info!`（照抄 `:275-282` 或 `:303-309`），因为 `SCHEMA_SQL` 已在老库上执行过。
 4. 若新表需要索引，索引写进 `SCHEMA_SQL` 即可（表是新建的，不存在「列尚未 ALTER」问题）；只有**给既有表的新列**建索引才需要 `ensure_*_index` 模式（`schema.rs:42-80`）。
 5. `rust/src/db/repository/<name>.rs`：新建模块（体例见 `repo/category.rs`，最短样板）；在 `repo/mod.rs` 注册（`rust/src/db/repository/mod.rs:1-18`）。
 6. `rust/src/models/<name>.rs`：加 serde 结构体（若需要跨 FRB 边界）。
