@@ -628,6 +628,8 @@ class DisplayCalibrationState {
 - Providers：`monitorMetricsSourceProvider`、`displayCalibrationStoreProvider`、`displayCalibrationProvider`。
 - `SettingsDisplayCalibrationStore` 使用 settings key `reader_display_calibration_v1`。
 
+> **实施后评审补充（2026-12-26）**：`saveManualMultiplier` / `clearManualMultiplier` 的实现返回 `Future<bool>`。覆盖表读取改用严格设置读取 `getSettingStrict`（Rust `GetSettingResult{value,error}`；缺失返回 `null`，读取失败抛错），现有 `getSetting` 保持原语义供其他调用方使用。已保存覆盖表无法确认读取时，save/clear 拒绝写入并返回 `false`，避免用空 map 覆盖整份文档；初始化可由 `ensureReady` 等待，写前重试一次读取。持久化 JSON 仍为 `{"version":1,"overrides":{...}}`。
+
 - [ ] **Step 1: 先把测试用假实现和失败测试写好**
 
 建立 `test/helpers/display_calibration.dart`：
@@ -1232,6 +1234,8 @@ git commit -m "feat(reader): render pages at calibrated physical scale"
 - `DisplayCalibrationRow`（ConsumerWidget）：显示校准状态并提供“校准…”按钮。
 - `DisplayCalibrationPage`（ConsumerStatefulWidget）：A4 210 mm 参考线、±0.5% 调整、滑块/恢复自动/保存/取消。
 - 控件键：`Key('a4-reference-line')`、`Key('calibration-wider')`、`Key('calibration-narrower')`、`Key('calibration-auto')`、`Key('calibration-save')`、`Key('calibration-cancel')`。
+
+> **实施后评审补充（2026-12-26）**：保存 / 恢复自动会得到 `Future<bool>`；页面必须检查返回值，失败时留在校准页并显示「校准未能保存，请重试」，不得当作已保存而 pop。`false` 覆盖无效值、覆盖表不可读和写入失败。
 
 - [ ] **Step 1: 写失败测试**
 

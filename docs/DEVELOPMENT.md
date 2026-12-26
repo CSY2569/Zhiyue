@@ -126,7 +126,7 @@ rust/src/*              核心：全部重活与持久化
 ## 7. 数据库
 
 表结构、ER 关系、索引与触发器、迁移链、以及 **`ai_config` 的全字段说明**，见 [`DATA_MODEL.md`](DATA_MODEL.md)。
-只有一条要在这里强调：当前 `SCHEMA_VERSION = 11`（`rust/src/db/schema.rs:40`），
+只有一条要在这里强调：当前 `SCHEMA_VERSION = 13`（`rust/src/db/schema.rs:46`），
 加表/加列必须同步 bump 并在 `connection.rs` 的迁移链里加一步。
 
 ---

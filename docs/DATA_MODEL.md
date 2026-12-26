@@ -14,7 +14,7 @@
 | 外键 | 每个连接开启 | `schema.rs:339` + `connection.rs:118-120` |
 | 同步级别 | `synchronous = NORMAL` | `schema.rs:340` |
 | 全文检索 | FTS5 external-content 虚表 `page_text_fts` | `schema.rs:218-223` |
-| 当前版本 | `SCHEMA_VERSION: u32 = 11` | `schema.rs:40` |
+| 当前版本 | `SCHEMA_VERSION: u32 = 13` | `schema.rs:46` |
 | 版本表 | `schema_version`（取 `MAX(version)`） | `schema.rs:330-333`、`connection.rs:190-195` |
 | DDL 执行点 | 每次启动 `execute_batch(SCHEMA_SQL)`，随后 `migrate()` | `connection.rs:122-126` |
 | 时间戳 | ISO-8601 TEXT（`datetime('now')` 默认值） | `schema.rs:10` |
@@ -84,17 +84,18 @@
 - 读写：`book::list`（`repo/book.rs:51`）、`get`（:62）、`find_by_original_path`（:72）、`find_by_content_hash`（:89）、`content_hash_of`（:104）、`set_content_hash`（:114）、`find_by_stored_path`（:124）、`insert`（:137）、`delete`（:158）、`set_favorite`（:165）、`touch_last_opened`（:178）、`set_category`（:188）、`update_page_count`（:196）、`update_cover`（:205）。
 - 删除行为：`DELETE FROM books WHERE id=?1`（`repo/book.rs:159`），子行靠 FK 级联（注释 `repo/book.rs:157`）。
 
-### 2.3 `reading_progress` — 阅读位置（`schema.rs:126-133`）
+### 2.3 `reading_progress` — 阅读位置（`schema.rs:132-140`）
 
 | 列 | 类型 | 约束 | 说明 |
 |---|---|---|---|
 | `book_id` | INTEGER | **PK**, FK → `books(id)` ON DELETE CASCADE | 一 book 一行 |
 | `page` | INTEGER | NOT NULL DEFAULT 1 | 当前页 |
-| `zoom` | REAL | NOT NULL DEFAULT 1.2 | 默认 120% |
+| `zoom` | REAL | NOT NULL DEFAULT 1.0 | 物理百分比，默认 100%（100% = 实际印刷大小） |
 | `view_mode` | TEXT | NOT NULL DEFAULT `'single'` | `single` / `double_scroll` / `double_page` |
+| `zoom_basis` | INTEGER | NOT NULL DEFAULT 2 | 缩放基准：`1` = 旧基准（PDF 点/逻辑像素），`2` = 物理百分比；旧库由 v12→v13 补列并默认 `1`，新版本所有写入显式写 `2` |
 | `updated_at` | TEXT | NOT NULL DEFAULT `datetime('now')` | 更新时间 |
 
-- 读写：`progress::get`（`repo/progress.rs:24`）、`list_last_pages`（:40）、`save`（:52，`ON CONFLICT(book_id) DO UPDATE`，:62-66）。
+- 读写：`progress::get`（`repo/progress.rs:24`，旧基准只读，阅读器不复用它直接显示）、`list_last_pages`（:40）、`save`（:57，`ON CONFLICT(book_id) DO UPDATE`，:68，总是写 `zoom_basis = 2`）、`restore_for_scale`（:90，在事务里把旧基准行按有效 K 换算一次并标记为 `2`）。
 
 ### 2.4 `annotations` — 文本层标注（`schema.rs:140-154`）
 
@@ -363,9 +364,9 @@ ai_threads.id  ←── ai_messages.thread_id         (ON DELETE CASCADE)
 
 ---
 
-## 5. 迁移链 v1 → v11
+## 5. 迁移链 v1 → v13
 
-入口：`migrate` 把整条链包在**一个事务**里（`connection.rs:173-178`）；分支选择器在 `migrate_body`（`connection.rs:197-305`）。
+入口：`migrate` 把整条链包在**一个事务**里（`connection.rs:173-178`）；分支选择器在 `migrate_body`（`connection.rs:193-335`）。
 
 | 步 | 做什么 | 幂等保护 | 位置 |
 |---|---|---|---|
@@ -380,7 +381,11 @@ ai_threads.id  ←── ai_messages.thread_id         (ON DELETE CASCADE)
 | v8→9 | `annotations` 加 `source TEXT NOT NULL DEFAULT 'original'` | `has_column` | `:273-284` |
 | v9→10 | 仅记录版本：只新增 `page_text_translation` 表 | — | `:285-291` |
 | v10→11 | `books` 加 `content_hash TEXT` | **无 `has_column` 保护**（见下方告警） | `:292-297` |
-| 版本不匹配 | 只 `warn!`，不迁移 | — | `:298-304` |
+| v11→12 | 仅记录版本：v12 只新增表 `book_outline_overrides`，`SCHEMA_SQL` 已在旧库上建好 | — | `:313-318` |
+| v12→13 | 仅记录版本；`reading_progress` 加 `zoom_basis INTEGER NOT NULL DEFAULT 1` 由链尾的 `has_column` 幂等 ALTER 完成（旧行保持旧基准，首次打开时按有效 K 换算） | `has_column`（链尾） | `:320-326`、`:340-345` |
+| 版本不匹配 | 只 `warn!`，不迁移 | — | `:328-334` |
+
+v12→v13 不批量换算旧进度行：未打开过的旧书仍保持 `zoom_basis = 1`，首次打开时由 `restore_progress` 用当时有效 K 换算并写回 `2`（见 §2.3）。
 
 链尾还有两步「迁移后建索引」：`ensure_ai_window_indexes` 无条件调用（`:307-309`），`ensure_book_hash_index` 仅当 `books.content_hash` 已存在（`:310-318`，理由：半链库上还没跑 v10→11 的 ALTER）。
 
@@ -392,9 +397,9 @@ ai_threads.id  ←── ai_messages.thread_id         (ON DELETE CASCADE)
 
 > 现存不一致（改库时注意）：v10→11 的 ALTER **没有** `has_column` 保护（`connection.rs:295`），在半应用状态下会失败。若要修一处，就修这一处。
 
-### 5.2 「版本不匹配只 warn 不迁移」的含义（`connection.rs:298-304`）
+### 5.2 「版本不匹配只 warn 不迁移」的含义（`connection.rs:328-334`）
 
-当 `schema_version` 里的值既不是当前版本、也不命中任何 `Some(n)` 分支（例如库是 v11 而代码已 bump 到 v12，或库版本比代码新）时：
+当 `schema_version` 里的值既不是当前版本、也不命中任何 `Some(n)` 分支（例如库是 v12 而代码已 bump 到 v13，或库版本比代码新）时：
 
 - **不会**返回错误，应用继续启动；`warn!(recorded, expected, "schema version mismatch -- migration not yet implemented")`。
 - 该库此刻的状态 = `SCHEMA_SQL`（最新全量 DDL，`IF NOT EXISTS`）已执行，但**中间 ALTER 一个都没跑**。纯新增表能正常工作；需要 ALTER 的列会缺失，读写在运行期报 `no such column`。

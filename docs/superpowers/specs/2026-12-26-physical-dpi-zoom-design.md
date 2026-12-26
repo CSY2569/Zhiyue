@@ -1,6 +1,6 @@
 # 按屏幕物理 DPI 校准缩放基准 —— 设计规格
 
-> 日期：2026-12-26 · 分支：main · 状态：设计已批准（2026-12-26），待实施
+> 日期：2026-12-26 · 分支：main · 状态：设计已批准，已实施（2026-12-26）
 >
 > 相关：`docs/FEATURES.md` §3.2、`rust/src/db/schema.rs`（`reading_progress`）、
 > `lib/features/reader/` 的缩放与页面布局、设置 → 阅读器。
@@ -153,9 +153,26 @@ kEff   = lppEff ÷ 72
 
 - 手动系数存在现有 settings KV 表，键 `reader_display_calibration_v1`，
   值为 JSON：`{"version":1,"overrides":{"<monitorId>":{"multiplier":<正有限数>}}}`。
-  自动读数不持久化，每次重新读取；只存手动覆盖。
-- 每个当前显示器只应用自己的 `multiplier`。读取失败、JSON 损坏或
-  数值非正/非有限时，忽略覆盖并退回 `m = 1.0`。
+  自动读数不持久化，每次重新读取；只存手动覆盖。JSON 格式保持 version 1。
+- 每个当前显示器只应用自己的 `multiplier`。设置读取失败时本次无法应用
+  覆盖、显示退回 `m = 1.0`，但必须与「没有覆盖」区分开（见下条）；
+  JSON 损坏、版本不符或数值非正/非有限时，忽略对应覆盖并退回 `m = 1.0`。
+- **安全失败（2026-12-26 评审决定）**：必须区分「真的读取失败」与
+  「设置不存在/文档损坏」。读取失败不得被当作空覆盖表，否则后续保存/清除
+  会用空 map 覆盖整份文档、丢掉其他显示器的校准。
+  - 设置读取使用严格 API `getSettingStrict`：Rust `GetSettingResult`
+    （`value` 为 `None` 表示 key 缺失，`error` 非空表示读取失败）→ Dart
+    `SettingsRepository.getSettingStrict`（缺失返回 `null`，读取失败抛错）。
+    现有 `getSetting` 保留给其他调用方，语义不变。
+  - 校准存储读取失败抛 `DisplayCalibrationLoadException`；缺失或损坏的
+    JSON 仍按「无覆盖」处理。
+  - `saveManualMultiplier` / `clearManualMultiplier` 返回 `Future<bool>`；
+    写前可等待初始化（`ensureReady`），此前读取失败会重试一次读取；
+    仍无法确认已保存的覆盖表时拒绝写入并返回 `false`，绝不以空 map
+    覆盖整个文档。
+  - 写失败可被 UI 观察到：存储层写入异常或设置写入返回非 1 时抛
+    `DisplayCalibrationSaveException`，控制器转为 `false`；设置页检查
+    返回的 bool，失败时留在校准页并显示「校准未能保存，请重试」。
 - 手动校准系数在迁移旧书时也要参与计算：迁移使用当时有效的 `kEff`
   （包括手动系数），而不是仅用自动读数。
 
