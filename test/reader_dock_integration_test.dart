@@ -16,6 +16,7 @@ import 'package:rbwa/features/reader/reader_page.dart';
 import 'package:rbwa/features/reader/widgets/reader_dock_panel.dart';
 import 'package:rbwa/features/reader/widgets/sidebars/thumbnail_rail.dart';
 
+import 'helpers/display_calibration.dart';
 import 'helpers/fake_ai_repo.dart';
 import 'helpers/fake_library_repo.dart';
 import 'helpers/fake_reader_repo.dart';
@@ -51,6 +52,7 @@ Widget _app() {
       ),
       settingsRepositoryProvider.overrideWithValue(FakeSettings()),
       aiRepositoryProvider.overrideWithValue(FakeAiRepo()),
+      seededDisplayCalibration(k: 1.0),
     ],
     child: MaterialApp(
       theme: AppTheme.light(),

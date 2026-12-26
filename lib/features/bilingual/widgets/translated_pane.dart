@@ -7,6 +7,7 @@ import 'package:rbwa/core/widgets/empty_state.dart';
 import 'package:rbwa/core/widgets/loading_state.dart';
 import 'package:rbwa/features/bilingual/providers/book_translation_provider.dart';
 import 'package:rbwa/features/bilingual/providers/engine_provider.dart';
+import 'package:rbwa/features/reader/providers/reader_scale.dart';
 import 'package:rbwa/features/reader/providers/viewer_provider.dart';
 import 'package:rbwa/features/annotation/providers/annotation_provider.dart';
 import 'package:rbwa/features/annotation/widgets/highlight_layer.dart';
@@ -58,7 +59,7 @@ class TranslatedColumn extends ConsumerWidget {
         );
       } else {
         final displayH =
-            ref.watch(pageHeightProvider) * viewer.zoom.clamp(0.3, 4.0);
+            ref.watch(pageHeightProvider) * ref.watch(readerDisplayScaleProvider);
         body = _SyncedPageList(
           bookId: bookId,
           currentPage: viewer.currentPage,

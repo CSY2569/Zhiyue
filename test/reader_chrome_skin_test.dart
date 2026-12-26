@@ -19,6 +19,7 @@ import 'package:rbwa/features/reader/widgets/sidebars/thumbnail_rail.dart';
 import 'package:rbwa/src/rust/api.dart' as rust;
 import 'package:rbwa/src/rust/models/annotation.dart';
 
+import 'helpers/display_calibration.dart';
 import 'helpers/fake_reader_repo.dart';
 import 'helpers/widget_harness.dart';
 
@@ -248,6 +249,7 @@ void main() {
             overrides: [
               defaultViewer(),
               readerRepositoryProvider.overrideWithValue(_PendingRenderRepo()),
+              seededDisplayCalibration(k: 1.0),
             ],
           ),
         );

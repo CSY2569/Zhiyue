@@ -15,6 +15,7 @@ import 'package:rbwa/features/annotation/widgets/image_mark_layer.dart';
 import 'package:rbwa/features/annotation/widgets/low_confidence_layer.dart';
 import 'package:rbwa/features/annotation/widgets/selection_layer.dart';
 import 'package:rbwa/features/reader/providers/bitmap_cache.dart';
+import 'package:rbwa/features/reader/providers/reader_scale.dart';
 import 'package:rbwa/features/reader/providers/viewer_provider.dart';
 import 'package:rbwa/features/reader/widgets/hit_highlight_layer.dart';
 import 'package:rbwa/features/reader/widgets/scan_overlay.dart';
@@ -27,7 +28,8 @@ import 'package:rbwa/platform/platform_host.dart';
 /// modes (FEATURES 3.1 / 3.6).
 ///
 /// Layout model (like mainstream PDF readers):
-/// - Pages are displayed at their *physical size × zoom* -- no width clamping
+/// - Pages are displayed at their *physical size × display scale* (user zoom ×
+///   monitor calibration K) -- no width clamping
 ///   ("不要给文档内层设置大小限制").
 /// - Content is always centered in the viewport. Because the center stays
 ///   fixed, zooming naturally grows/shrinks the pages around the viewport
@@ -115,23 +117,24 @@ class _PdfPageScrollState extends ConsumerState<PdfPageScroll> {
       // (the SliverList geometry must match the scroll math below).
       if (mounted) setState(() {});
       _fromScroll = true;
-      final zoom = ref.read(viewerProvider).zoom;
+      final displayScale = ref.read(readerDisplayScaleProvider);
       final target = _offsetForPage(
-              ref.read(viewerProvider).currentPage, next * zoom)
+              ref.read(viewerProvider).currentPage, next * displayScale)
           .clamp(0.0, _scrollController.position.maxScrollExtent);
       _scrollController.jumpTo(target);
       _fromScroll = false;
     });
-    // A new book, zoom change, or view-mode switch requires re-aligning the
-    // scroll offset.
+    // A new book, display-scale change (user zoom or monitor calibration), or
+    // view-mode switch requires re-aligning the scroll offset.
     // - Book switch: clear the locked height; the first page of the new book
     //   reports its height and the `_pageHeightSub` realigns.
-    // - Zoom change: the display height (physical × zoom) changes even when
-    //   the physical height is constant (within-tier nudge), so re-jump to
-    //   the current page using the already-known physical height. If no
-    //   height is known yet (first render pending), clear and wait for the
-    //   report. Keeping `_alignedPhysicalH` lets `_currentStride` track the
-    //   new zoom immediately instead of going stale.
+    // - Display-scale change: the display height (physical × displayScale)
+    //   changes even when the physical height is constant (within-tier nudge),
+    //   so re-jump to the current page using the already-known physical height.
+    //   A calibration change takes the same path, preserving the reading
+    //   position. If no height is known yet (first render pending), clear and
+    //   wait for the report. Keeping `_alignedPhysicalH` lets `_currentStride`
+    //   track the new scale immediately instead of going stale.
     // - Mode switch: the old ListView/PageView is unmounted and a fresh one
     //   starts at offset 0, so re-jump to the current page on the next frame
     //   (the new scroll position isn't attached yet at callback time).
@@ -139,11 +142,11 @@ class _PdfPageScrollState extends ConsumerState<PdfPageScroll> {
     //   PageController from currentPage), so only single/doubleScroll need
     //   the re-jump.
     _realignSub = ref.listenManual(
-      viewerProvider.select((s) => (s.book?.id, s.zoom, s.mode)),
+      _readerGeometryProvider,
       (prev, next) {
         if (prev == next) return;
-        final bookChanged = prev?.$1 != next.$1;
-        final modeChanged = prev?.$3 != next.$3;
+        final bookChanged = prev?.bookId != next.bookId;
+        final modeChanged = prev?.mode != next.mode;
         if (bookChanged) {
           _aligned = false;
           _alignedPhysicalH = null;
@@ -160,7 +163,7 @@ class _PdfPageScrollState extends ConsumerState<PdfPageScroll> {
           // doublePage seeds its own PageController in initState; nothing to
           // do here. single/doubleScroll need a re-jump once the new
           // ListView attaches its scroll position (next frame).
-          if (next.$3 == ViewMode.doublePage) return;
+          if (next.mode == ViewMode.doublePage) return;
           if (!mounted) return;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted || !_scrollController.hasClients) return;
@@ -171,15 +174,16 @@ class _PdfPageScrollState extends ConsumerState<PdfPageScroll> {
             if (physicalH <= 0) return;
             _fromScroll = true;
             final target = _offsetForPage(
-                    viewer.currentPage, physicalH * viewer.zoom)
+                    viewer.currentPage, physicalH * next.scale)
                 .clamp(0.0, _scrollController.position.maxScrollExtent);
             _scrollController.jumpTo(target);
             _fromScroll = false;
           });
           return;
         }
-        // Zoom changed. Re-jump using the known physical height so the page
-        // shown matches the reported page after the display height changes.
+        // Display scale changed (zoom or calibration). Re-jump using the known
+        // physical height so the page shown matches the reported page after the
+        // display height changes.
         final physicalH = _alignedPhysicalH;
         if (physicalH == null || !_scrollController.hasClients) {
           _aligned = false;
@@ -187,10 +191,10 @@ class _PdfPageScrollState extends ConsumerState<PdfPageScroll> {
           return;
         }
         if (ref.read(viewerProvider).mode == ViewMode.doublePage) return;
-        if (mounted) setState(() {}); // placeholder height tracks new zoom
+        if (mounted) setState(() {}); // placeholder height tracks new scale
         _fromScroll = true;
         final target = _offsetForPage(
-                ref.read(viewerProvider).currentPage, physicalH * next.$2)
+                ref.read(viewerProvider).currentPage, physicalH * next.scale)
             .clamp(0.0, _scrollController.position.maxScrollExtent);
         _scrollController.jumpTo(target);
         _fromScroll = false;
@@ -199,15 +203,16 @@ class _PdfPageScrollState extends ConsumerState<PdfPageScroll> {
   }
 
   /// The item stride (page display height + gap) used by the scroll math:
-  /// the locked physical height × current zoom + gap, else the last reported
-  /// physical height × current zoom + gap. Using the current zoom keeps the
-  /// stride in sync with within-tier zoom nudges (the SliverList re-lays out
-  /// items at the new display height).
+  /// the locked physical height × current display scale + gap, else the last
+  /// reported physical height × current display scale + gap. Using the
+  /// current display scale keeps the stride in sync with within-tier zoom
+  /// nudges and calibration changes (the SliverList re-lays out items at the
+  /// new display height).
   double _currentStride() {
-    final zoom = ref.read(viewerProvider).zoom;
+    final displayScale = ref.read(readerDisplayScaleProvider);
     final double physicalH =
         _alignedPhysicalH ?? ref.read(pageHeightProvider);
-    return _pageStride(physicalH * zoom);
+    return _pageStride(physicalH * displayScale);
   }
 
   /// Scroll offset (in the vertical list) at which page [page] (1-indexed)
@@ -226,7 +231,6 @@ class _PdfPageScrollState extends ConsumerState<PdfPageScroll> {
   /// going to the latest one instead of stopping at the stale target.
   void _animateToPage(int page) {
     if (!_scrollController.hasClients) return;
-    final viewer = ref.read(viewerProvider);
     // [_offsetForPage] takes one page's DISPLAY height and adds the gap
     // itself. Passing the stride (height + gap) here added the gap a second
     // time, so every flip landed 16dp past the page -- the reader drifted
@@ -234,7 +238,8 @@ class _PdfPageScrollState extends ConsumerState<PdfPageScroll> {
     // looked misaligned after a few flips).
     final double physicalH =
         _alignedPhysicalH ?? ref.read(pageHeightProvider);
-    final target = _offsetForPage(page, physicalH * viewer.zoom)
+    final displayScale = ref.read(readerDisplayScaleProvider);
+    final target = _offsetForPage(page, physicalH * displayScale)
         .clamp(0.0, _scrollController.position.maxScrollExtent);
     _fromScroll = true;
     _scrollController
@@ -297,9 +302,11 @@ class _PdfPageScrollState extends ConsumerState<PdfPageScroll> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(viewerProvider);
+    final displayScale = ref.watch(readerDisplayScaleProvider);
+    final maxRenderScale = ref.watch(readerMaxRenderScaleProvider);
     final devicePixelRatio = effectiveRenderDpi(
       MediaQuery.devicePixelRatioOf(context),
-      state.zoom,
+      displayScale,
     );
 
     if (state.pageCount == 0) {
@@ -314,7 +321,7 @@ class _PdfPageScrollState extends ConsumerState<PdfPageScroll> {
     // arrive -- the visible "double-scroll jumps sideways" defect.
     final placeholderPageH = _currentStride() - kPageGap;
     final placeholderPageW =
-        (ref.read(pageWidthProvider) ?? 0) * state.zoom;
+        (ref.read(pageWidthProvider) ?? 0) * displayScale;
 
     switch (state.mode) {
       case ViewMode.single:
@@ -322,7 +329,8 @@ class _PdfPageScrollState extends ConsumerState<PdfPageScroll> {
           scrollController: _scrollController,
           pageCount: state.pageCount,
           bookId: state.book?.id ?? 0,
-          zoom: state.zoom,
+          displayScale: displayScale,
+          maxRenderScale: maxRenderScale,
           dpiScale: devicePixelRatio,
           placeholderHeight: placeholderPageH,
           placeholderWidth: placeholderPageW,
@@ -332,7 +340,8 @@ class _PdfPageScrollState extends ConsumerState<PdfPageScroll> {
           scrollController: _scrollController,
           pageCount: state.pageCount,
           bookId: state.book?.id ?? 0,
-          zoom: state.zoom,
+          displayScale: displayScale,
+          maxRenderScale: maxRenderScale,
           dpiScale: devicePixelRatio,
           placeholderHeight: placeholderPageH,
           placeholderWidth: placeholderPageW,
@@ -341,7 +350,8 @@ class _PdfPageScrollState extends ConsumerState<PdfPageScroll> {
         return _DoublePageFlip(
           pageCount: state.pageCount,
           bookId: state.book?.id ?? 0,
-          zoom: state.zoom,
+          displayScale: displayScale,
+          maxRenderScale: maxRenderScale,
           dpiScale: devicePixelRatio,
           placeholderHeight: placeholderPageH,
           placeholderWidth: placeholderPageW,
@@ -350,7 +360,7 @@ class _PdfPageScrollState extends ConsumerState<PdfPageScroll> {
   }
 }
 
-/// Render DPI for the current zoom.
+/// Render DPI for the current display scale (user zoom × monitor calibration).
 ///
 /// Phones report devicePixelRatio 2.75-3.5, which makes an A4 page ~26MB of
 /// RGBA at the default 1.2x zoom -- only 3-4 pages fit the byte budget, so
@@ -358,8 +368,8 @@ class _PdfPageScrollState extends ConsumerState<PdfPageScroll> {
 /// screen (browsing), 2.0x is already sharper than the eye resolves at reading
 /// distance; once the reader zooms in for detail we switch back to the full
 /// device DPR and the existing sharpen pass re-renders.
-double effectiveRenderDpi(double deviceDpr, double zoom) {
-  if (zoom <= 1.4) return deviceDpr.clamp(1.0, 2.0);
+double effectiveRenderDpi(double deviceDpr, double displayScale) {
+  if (displayScale <= 1.4) return deviceDpr.clamp(1.0, 2.0);
   return deviceDpr;
 }
 
@@ -374,11 +384,24 @@ const double kPageGap = 16;
 /// despite the gaps.
 double _pageStride(double pageH) => pageH + kPageGap;
 
+/// What the page geometry depends on: the open book, the display scale (user
+/// zoom coupled with the monitor calibration K), and the view mode. A user
+/// zoom change and a calibration/monitor change both alter the display scale
+/// and therefore take the same re-align path.
+final _readerGeometryProvider =
+    Provider<({int? bookId, double scale, ViewMode mode})>((ref) {
+  final bookId = ref.watch(viewerProvider.select((s) => s.book?.id));
+  final scale = ref.watch(readerDisplayScaleProvider);
+  final mode = ref.watch(viewerProvider.select((s) => s.mode));
+  return (bookId: bookId, scale: scale, mode: mode);
+});
+
 /// Physical height (pt, zoom-independent) of one page, reported by the first
 /// rendered page (via an async callback -- never during build). The display
-/// height is `physical × zoom`, computed where needed so within-tier zoom
-/// nudges don't make the alignment stride stale.
-final pageHeightProvider = StateProvider<double>((ref) => 800.0 / 1.2);
+/// height is `physical × display scale`, computed where needed so within-tier
+/// zoom nudges don't make the alignment stride stale. Starts at the A4
+/// physical height so placeholders are right before the first render reports.
+final pageHeightProvider = StateProvider<double>((ref) => 841.89);
 
 /// Physical width (pt, zoom-independent) of one page, reported next to
 /// [pageHeightProvider]. Placeholders in the double modes need it: a page
@@ -396,7 +419,8 @@ class _SingleScroll extends ConsumerWidget {
     required this.scrollController,
     required this.pageCount,
     required this.bookId,
-    required this.zoom,
+    required this.displayScale,
+    required this.maxRenderScale,
     required this.dpiScale,
     required this.placeholderHeight,
     required this.placeholderWidth,
@@ -405,7 +429,8 @@ class _SingleScroll extends ConsumerWidget {
   final ScrollController scrollController;
   final int pageCount;
   final int bookId;
-  final double zoom;
+  final double displayScale;
+  final double maxRenderScale;
   final double dpiScale;
   final double placeholderHeight;
   final double placeholderWidth;
@@ -447,7 +472,8 @@ class _SingleScroll extends ConsumerWidget {
                   cache: cache,
                   bookId: bookId,
                   page: index,
-                  zoom: zoom,
+                  displayScale: displayScale,
+                  maxRenderScale: maxRenderScale,
                   dpiScale: dpiScale,
                   placeholderHeight: pageH,
                   placeholderWidth: placeholderWidth,
@@ -474,7 +500,8 @@ class _DoubleScroll extends ConsumerWidget {
     required this.scrollController,
     required this.pageCount,
     required this.bookId,
-    required this.zoom,
+    required this.displayScale,
+    required this.maxRenderScale,
     required this.dpiScale,
     required this.placeholderHeight,
     required this.placeholderWidth,
@@ -483,7 +510,8 @@ class _DoubleScroll extends ConsumerWidget {
   final ScrollController scrollController;
   final int pageCount;
   final int bookId;
-  final double zoom;
+  final double displayScale;
+  final double maxRenderScale;
   final double dpiScale;
   final double placeholderHeight;
   final double placeholderWidth;
@@ -514,7 +542,8 @@ class _DoubleScroll extends ConsumerWidget {
                   cache: cache,
                   bookId: bookId,
                   page: leftPage,
-                  zoom: zoom,
+                  displayScale: displayScale,
+                  maxRenderScale: maxRenderScale,
                   dpiScale: dpiScale,
                   placeholderHeight: pageH,
                   placeholderWidth: placeholderWidth,
@@ -529,7 +558,8 @@ class _DoubleScroll extends ConsumerWidget {
                     cache: cache,
                     bookId: bookId,
                     page: rightPage,
-                    zoom: zoom,
+                    displayScale: displayScale,
+                    maxRenderScale: maxRenderScale,
                     dpiScale: dpiScale,
                     placeholderHeight: pageH,
                     placeholderWidth: placeholderWidth,
@@ -659,7 +689,8 @@ class _DoublePageFlip extends ConsumerStatefulWidget {
   const _DoublePageFlip({
     required this.pageCount,
     required this.bookId,
-    required this.zoom,
+    required this.displayScale,
+    required this.maxRenderScale,
     required this.dpiScale,
     required this.placeholderHeight,
     required this.placeholderWidth,
@@ -667,7 +698,8 @@ class _DoublePageFlip extends ConsumerStatefulWidget {
 
   final int pageCount;
   final int bookId;
-  final double zoom;
+  final double displayScale;
+  final double maxRenderScale;
   final double dpiScale;
   final double placeholderHeight;
   final double placeholderWidth;
@@ -796,7 +828,8 @@ class _DoublePageFlipState extends ConsumerState<_DoublePageFlip> {
                       cache: cache,
                       bookId: widget.bookId,
                       page: leftPage,
-                      zoom: widget.zoom,
+                      displayScale: widget.displayScale,
+                      maxRenderScale: widget.maxRenderScale,
                       dpiScale: widget.dpiScale,
                       placeholderHeight: widget.placeholderHeight,
                       placeholderWidth: widget.placeholderWidth,
@@ -811,7 +844,8 @@ class _DoublePageFlipState extends ConsumerState<_DoublePageFlip> {
                         cache: cache,
                         bookId: widget.bookId,
                         page: rightPage,
-                        zoom: widget.zoom,
+                        displayScale: widget.displayScale,
+                        maxRenderScale: widget.maxRenderScale,
                         dpiScale: widget.dpiScale,
                         placeholderHeight: widget.placeholderHeight,
                         placeholderWidth: widget.placeholderWidth,
@@ -832,15 +866,17 @@ class _DoublePageFlipState extends ConsumerState<_DoublePageFlip> {
 }
 
 /// A single page: fetches the bitmap from the cache and lays it out at
-/// `physical_size × zoom` (no width clamping). The parent is responsible for
-/// centering; this widget only sizes itself. On top of the bitmap it stacks
-/// the annotation layers (FEATURES 4.3: highlight layer + selection layer).
+/// `physical_size × display scale` (no width clamping). The parent is
+/// responsible for centering; this widget only sizes itself. On top of the
+/// bitmap it stacks the annotation layers (FEATURES 4.3: highlight layer +
+/// selection layer).
 class _PageItem extends ConsumerStatefulWidget {
   const _PageItem({
     required this.cache,
     required this.bookId,
     required this.page,
-    required this.zoom,
+    required this.displayScale,
+    required this.maxRenderScale,
     required this.dpiScale,
     this.placeholderHeight = 0,
     this.placeholderWidth = 0,
@@ -851,7 +887,8 @@ class _PageItem extends ConsumerStatefulWidget {
   final BitmapCache cache;
   final int bookId;
   final int page; // 0-indexed
-  final double zoom;
+  final double displayScale;
+  final double maxRenderScale;
   final double dpiScale;
 
   /// Display height used by the loading placeholder, so items keep a stable
@@ -907,8 +944,10 @@ class _PageItemState extends ConsumerState<_PageItem> {
     // render resolution) changed -- zooming in re-renders sharper.
     if (oldWidget.page != widget.page ||
         oldWidget.dpiScale != widget.dpiScale ||
-        BitmapCache.quantizeZoom(oldWidget.zoom) !=
-            BitmapCache.quantizeZoom(widget.zoom)) {
+        BitmapCache.quantizeZoom(oldWidget.displayScale,
+                maxZoom: oldWidget.maxRenderScale) !=
+            BitmapCache.quantizeZoom(widget.displayScale,
+                maxZoom: widget.maxRenderScale)) {
       _load();
     }
   }
@@ -927,12 +966,14 @@ class _PageItemState extends ConsumerState<_PageItem> {
   }
 
   Future<void> _load() async {
-    final renderZoom = BitmapCache.quantizeZoom(widget.zoom);
+    final renderZoom = BitmapCache.quantizeZoom(widget.displayScale,
+        maxZoom: widget.maxRenderScale);
     final img = await widget.cache.getOrFetch(
       bookId: widget.bookId,
       page: widget.page,
       zoom: renderZoom,
       dpiScale: widget.dpiScale,
+      maxZoom: widget.maxRenderScale,
       priority: _renderPriority,
     );
     if (!mounted) return;
@@ -976,8 +1017,9 @@ class _PageItemState extends ConsumerState<_PageItem> {
     if (neededPx <= image.width * 1.02) return; // already sharp enough
     // Render zoom that provides those pixels (rounded up to a 0.5 step so we
     // never re-render on tiny zoom nudges).
-    final displayZoom = neededPx / pagePtW;
-    final renderZoom = ((displayZoom * 2).ceil() / 2).clamp(0.5, 4.0);
+    final neededZoom = neededPx / pagePtW;
+    final renderZoom =
+        BitmapCache.quantizeZoom(neededZoom, maxZoom: widget.maxRenderScale);
     if (renderZoom <= _imageRenderZoom) return;
     _sharpening = true;
     widget.cache
@@ -986,6 +1028,7 @@ class _PageItemState extends ConsumerState<_PageItem> {
           page: widget.page,
           zoom: renderZoom,
           dpiScale: widget.dpiScale,
+          maxZoom: widget.maxRenderScale,
           priority: 0,
         )
         .then((img) {
@@ -1006,7 +1049,7 @@ class _PageItemState extends ConsumerState<_PageItem> {
       // while rendering. The width is not optional in the double modes: a
       // zero-width placeholder collapses the spread row to its gutter, and
       // the row then jumps sideways once the bitmaps arrive.
-      final estWidth = MediaQuery.sizeOf(context).width * widget.zoom;
+      final estWidth = MediaQuery.sizeOf(context).width * widget.displayScale;
       final pw = widget.placeholderWidth > 0
           ? widget.placeholderWidth
           : estWidth * 0.707;
@@ -1026,10 +1069,10 @@ class _PageItemState extends ConsumerState<_PageItem> {
     final pagePtW = image.width / (_imageRenderZoom * widget.dpiScale);
     final pagePtH = image.height / (_imageRenderZoom * widget.dpiScale);
 
-    // Display at physical size × zoom -- no clamping ("不要给文档内层设置
-    // 大小限制"); the parent centers the page so zoom is scale-from-center.
-    final displayW = pagePtW * widget.zoom;
-    final displayH = pagePtH * widget.zoom;
+    // Display at physical size × display scale -- no clamping ("不要给文档内层
+    // 设置大小限制"); the parent centers the page so zoom is scale-from-center.
+    final displayW = pagePtW * widget.displayScale;
+    final displayH = pagePtH * widget.displayScale;
 
     // Ensure the rendered resolution matches the display (may trigger a
     // sharper re-render).

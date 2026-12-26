@@ -15,6 +15,7 @@ import 'package:rbwa/src/rust/models/annotation.dart'
 import 'package:rbwa/features/bilingual/widgets/translated_pane.dart';
 import 'package:rbwa/src/rust/models/progress.dart' show ViewMode;
 
+import 'helpers/display_calibration.dart';
 import 'helpers/fake_translation_repo.dart';
 import 'helpers/widget_harness.dart';
 
@@ -104,6 +105,7 @@ void main() {
         overrides: [
           translationRepositoryProvider.overrideWithValue(repo),
           defaultViewer(book: testBook(pageCount: 3), currentPage: 2),
+          seededDisplayCalibration(k: 1.0),
         ],
         child: MaterialApp(
           theme: AppTheme.light(),
@@ -184,6 +186,7 @@ void main() {
                 ),
               ])),
           defaultViewer(book: testBook(pageCount: 3), currentPage: 1),
+          seededDisplayCalibration(k: 1.0),
         ],
         child: MaterialApp(
           theme: AppTheme.light(),
