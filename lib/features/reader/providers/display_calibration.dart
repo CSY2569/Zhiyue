@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:rbwa/core/settings/settings_store.dart';
 import 'package:rbwa/data/repositories/settings_repository.dart';
 import 'package:rbwa/platform/display_metrics.dart';
 import 'package:rbwa/platform/platform_host.dart';
@@ -90,10 +89,38 @@ class PlatformMonitorMetricsSource implements MonitorMetricsSource {
 }
 
 /// Persists per-monitor manual multipliers.
+///
+/// An absent or malformed document is not an error: [loadOverrides] returns an
+/// empty map for it, matching the calibrated "no override" state. A read
+/// failure is different and must be observable: [loadOverrides] throws
+/// [DisplayCalibrationLoadException] so callers never mistake "could not read
+/// the saved overrides" for "there are no saved overrides".
 abstract class DisplayCalibrationStore {
   Future<Map<String, double>> loadOverrides();
 
+  /// Replaces the whole override document. Throws
+  /// [DisplayCalibrationSaveException] when the write did not happen.
   Future<void> saveOverrides(Map<String, double> value);
+}
+
+/// Thrown when the stored calibration document could not be read.
+class DisplayCalibrationLoadException implements Exception {
+  const DisplayCalibrationLoadException(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() => 'DisplayCalibrationLoadException: $cause';
+}
+
+/// Thrown when the calibration document could not be written.
+class DisplayCalibrationSaveException implements Exception {
+  const DisplayCalibrationSaveException(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() => 'DisplayCalibrationSaveException: $cause';
 }
 
 /// Stores manual multipliers in the settings KV table as
@@ -107,7 +134,15 @@ class SettingsDisplayCalibrationStore implements DisplayCalibrationStore {
 
   @override
   Future<Map<String, double>> loadOverrides() async {
-    final raw = await loadSetting<String>(_settings, _key, (raw) => raw);
+    final String? raw;
+    try {
+      raw = await _settings.getSetting(_key);
+    } catch (error) {
+      // Unlike the generic loadSetting helper, do not collapse a failed read
+      // into "no settings": a later save would replace every other monitor's
+      // saved override with an empty map.
+      throw DisplayCalibrationLoadException(error);
+    }
     if (raw == null) return const {};
     return _decode(raw);
   }
@@ -120,16 +155,25 @@ class SettingsDisplayCalibrationStore implements DisplayCalibrationStore {
       if (!multiplier.isFinite || multiplier <= 0) continue;
       overrides[entry.key] = multiplier;
     }
-    await _settings.setSetting(
-      _key,
-      jsonEncode({
-        'version': 1,
-        'overrides': {
-          for (final entry in overrides.entries)
-            entry.key: {'multiplier': entry.value},
-        },
-      }),
-    );
+    final encoded = jsonEncode({
+      'version': 1,
+      'overrides': {
+        for (final entry in overrides.entries)
+          entry.key: {'multiplier': entry.value},
+      },
+    });
+    final int result;
+    try {
+      result = await _settings.setSetting(_key, encoded);
+    } catch (error) {
+      throw DisplayCalibrationSaveException(error);
+    }
+    // The Rust bridge reports a failed write as 0 instead of throwing.
+    if (result != 1) {
+      throw DisplayCalibrationSaveException(
+        StateError('settings write returned $result'),
+      );
+    }
   }
 
   /// Decodes the stored JSON, dropping corrupt entries and any multiplier that
@@ -181,6 +225,7 @@ class DisplayCalibrationController
   final DisplayCalibrationStore? _store;
   Future<void>? _initialization;
   Map<String, double> _overrides = const {};
+  bool _overridesReadable = true;
 
   static const _queryTimeout = Duration(milliseconds: 700);
 
@@ -220,32 +265,39 @@ class DisplayCalibrationController
     state = _stateFor(metrics);
   }
 
-  /// Saves [multiplier] for the current monitor. Non-positive and non-finite
-  /// values are ignored.
-  Future<void> saveManualMultiplier(double multiplier) async {
-    if (!multiplier.isFinite || multiplier <= 0) return;
+  /// Saves [multiplier] for the current monitor.
+  ///
+  /// Returns false without changing the state when the value is invalid, the
+  /// previously saved overrides could not be read, or the write failed.
+  Future<bool> saveManualMultiplier(double multiplier) async {
+    if (!multiplier.isFinite || multiplier <= 0) return false;
     final id = state.monitorId ?? 'default';
-    _overrides = {..._overrides, id: multiplier};
-    await _persist();
-    if (!mounted) return;
+    if (!await _ensureOverridesLoaded()) return false;
+    final next = {..._overrides, id: multiplier};
+    if (!await _persistOverrides(next)) return false;
+    _overrides = next;
+    if (!mounted) return true;
     state = state.copyWith(multiplier: multiplier, manualOverride: true);
+    return true;
   }
 
   /// Removes the current monitor's manual multiplier.
-  Future<void> clearManualMultiplier() async {
+  ///
+  /// Returns false without changing the state when the previously saved
+  /// overrides could not be read or the write failed.
+  Future<bool> clearManualMultiplier() async {
     final id = state.monitorId ?? 'default';
-    _overrides = {..._overrides}..remove(id);
-    await _persist();
-    if (!mounted) return;
+    if (!await _ensureOverridesLoaded()) return false;
+    final next = {..._overrides}..remove(id);
+    if (!await _persistOverrides(next)) return false;
+    _overrides = next;
+    if (!mounted) return true;
     state = state.copyWith(multiplier: 1.0, manualOverride: false);
+    return true;
   }
 
   Future<void> _initialize() async {
-    try {
-      _overrides = await _store?.loadOverrides() ?? const {};
-    } catch (_) {
-      _overrides = const {};
-    }
+    await _loadOverrides();
     MonitorMetrics? metrics;
     try {
       metrics = await _source!.current().timeout(_queryTimeout);
@@ -256,11 +308,48 @@ class DisplayCalibrationController
     state = _stateFor(metrics);
   }
 
-  Future<void> _persist() async {
+  Future<void> _loadOverrides() async {
+    final store = _store;
+    if (store == null) {
+      _overrides = const {};
+      _overridesReadable = true;
+      return;
+    }
     try {
-      await _store?.saveOverrides(_overrides);
+      _overrides = await store.loadOverrides();
+      _overridesReadable = true;
     } catch (_) {
-      // The in-memory calibration still applies.
+      // Keep the failure sticky: a later manual save/clear must not rewrite the
+      // document from an empty map and delete other monitors' overrides.
+      _overrides = const {};
+      _overridesReadable = false;
+    }
+  }
+
+  /// Returns whether the override map can be trusted as the on-disk document.
+  /// When the initial load failed, retry it once before allowing a write; if
+  /// it still fails, refuse to write over data we could not read.
+  Future<bool> _ensureOverridesLoaded() async {
+    if (_overridesReadable) return true;
+    final store = _store;
+    if (store == null) return true;
+    try {
+      _overrides = await store.loadOverrides();
+      _overridesReadable = true;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> _persistOverrides(Map<String, double> overrides) async {
+    final store = _store;
+    if (store == null) return true;
+    try {
+      await store.saveOverrides(overrides);
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 

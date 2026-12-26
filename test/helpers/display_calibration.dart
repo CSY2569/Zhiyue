@@ -37,13 +37,21 @@ class FakeDisplayCalibrationStore implements DisplayCalibrationStore {
   FakeDisplayCalibrationStore([Map<String, double>? overrides])
     : overrides = {...?overrides};
   Map<String, double> overrides;
+  Object? loadError;
+  Object? saveError;
+  int loads = 0;
   int saves = 0;
 
   @override
-  Future<Map<String, double>> loadOverrides() async => {...overrides};
+  Future<Map<String, double>> loadOverrides() async {
+    loads++;
+    if (loadError != null) throw loadError!;
+    return {...overrides};
+  }
 
   @override
   Future<void> saveOverrides(Map<String, double> value) async {
+    if (saveError != null) throw saveError!;
     overrides = {...value};
     saves++;
   }

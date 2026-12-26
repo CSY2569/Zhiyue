@@ -67,10 +67,10 @@ void main() {
     final store = FakeDisplayCalibrationStore();
     final c = DisplayCalibrationController(source: source, store: store);
     await c.initialize();
-    await c.saveManualMultiplier(1.005);
+    expect(await c.saveManualMultiplier(1.005), isTrue);
     expect(store.overrides['a'], 1.005);
     expect(c.state.manualOverride, isTrue);
-    await c.clearManualMultiplier();
+    expect(await c.clearManualMultiplier(), isTrue);
     expect(store.overrides.containsKey('a'), isFalse);
     expect(c.state.manualOverride, isFalse);
     expect(c.state.multiplier, 1.0);
@@ -156,12 +156,109 @@ void main() {
     final store = FakeDisplayCalibrationStore();
     final c = DisplayCalibrationController(source: source, store: store);
     await c.initialize();
-    await c.saveManualMultiplier(0);
-    await c.saveManualMultiplier(-1);
-    await c.saveManualMultiplier(double.nan);
-    await c.saveManualMultiplier(double.infinity);
+    expect(await c.saveManualMultiplier(0), isFalse);
+    expect(await c.saveManualMultiplier(-1), isFalse);
+    expect(await c.saveManualMultiplier(double.nan), isFalse);
+    expect(await c.saveManualMultiplier(double.infinity), isFalse);
     expect(store.saves, 0);
     expect(c.state.manualOverride, isFalse);
+  });
+
+  test(
+    'a read failure refuses to overwrite other monitors on save and clear',
+    () async {
+      final source = FakeMonitorMetricsSource(
+        const MonitorMetrics(id: 'a', logicalWidth: 2560, logicalHeight: 1440),
+      );
+      final store = FakeDisplayCalibrationStore({'a': 1.02, 'b': 0.98})
+        ..loadError = StateError('settings read failed');
+      final c = DisplayCalibrationController(source: source, store: store);
+      await c.initialize();
+      expect(c.state.ready, isTrue);
+      expect(c.state.manualOverride, isFalse);
+
+      expect(await c.saveManualMultiplier(1.05), isFalse);
+      expect(store.saves, 0);
+      expect(store.overrides, {'a': 1.02, 'b': 0.98});
+      expect(c.state.manualOverride, isFalse);
+      expect(c.state.multiplier, 1.0);
+
+      expect(await c.clearManualMultiplier(), isFalse);
+      expect(store.saves, 0);
+      expect(store.overrides, {'a': 1.02, 'b': 0.98});
+      expect(c.state.manualOverride, isFalse);
+      expect(c.state.multiplier, 1.0);
+    },
+  );
+
+  test(
+    'a transient read failure retries the load before merging a save',
+    () async {
+      final source = FakeMonitorMetricsSource(
+        const MonitorMetrics(id: 'a', logicalWidth: 2560, logicalHeight: 1440),
+      );
+      final store = FakeDisplayCalibrationStore({'a': 1.02, 'b': 0.98})
+        ..loadError = StateError('settings read failed');
+      final c = DisplayCalibrationController(source: source, store: store);
+      await c.initialize();
+      expect(store.loads, 1);
+
+      store.loadError = null;
+      expect(await c.saveManualMultiplier(1.05), isTrue);
+      expect(store.loads, 2);
+      expect(store.overrides, {'a': 1.05, 'b': 0.98});
+      expect(c.state.manualOverride, isTrue);
+      expect(c.state.multiplier, 1.05);
+    },
+  );
+
+  test(
+    'a write failure is reported and leaves the calibration unchanged',
+    () async {
+      final source = FakeMonitorMetricsSource(
+        const MonitorMetrics(id: 'a', logicalWidth: 2560, logicalHeight: 1440),
+      );
+      final store = FakeDisplayCalibrationStore({'a': 1.02, 'b': 0.98});
+      final c = DisplayCalibrationController(source: source, store: store);
+      await c.initialize();
+      store.saveError = StateError('settings write failed');
+
+      expect(await c.saveManualMultiplier(1.05), isFalse);
+      expect(c.state.multiplier, 1.02);
+      expect(c.state.manualOverride, isTrue);
+      expect(store.overrides, {'a': 1.02, 'b': 0.98});
+
+      expect(await c.clearManualMultiplier(), isFalse);
+      expect(c.state.multiplier, 1.02);
+      expect(c.state.manualOverride, isTrue);
+      expect(store.overrides, {'a': 1.02, 'b': 0.98});
+    },
+  );
+
+  test('a failed save does not leak into a later successful write', () async {
+    final a = const MonitorMetrics(
+      id: 'a',
+      logicalWidth: 2560,
+      logicalHeight: 1440,
+    );
+    final b = const MonitorMetrics(
+      id: 'b',
+      logicalWidth: 2048,
+      logicalHeight: 1280,
+    );
+    final source = FakeMonitorMetricsSource(a);
+    final store = FakeDisplayCalibrationStore({'a': 1.02, 'b': 0.98});
+    final c = DisplayCalibrationController(source: source, store: store);
+    await c.initialize();
+
+    store.saveError = StateError('settings write failed');
+    expect(await c.saveManualMultiplier(1.05), isFalse);
+    store.saveError = null;
+
+    source.metrics = b;
+    await c.refreshIfReady();
+    expect(await c.clearManualMultiplier(), isTrue);
+    expect(store.overrides, {'a': 1.02});
   });
 
   test('providers wire the source and store', () async {
@@ -178,6 +275,30 @@ void main() {
     addTearDown(container.dispose);
     await container.read(displayCalibrationProvider.notifier).initialize();
     expect(container.read(displayCalibrationProvider).multiplier, 1.05);
+  });
+
+  test('controller does not rewrite settings it could not read', () async {
+    final settings = _ControlledSettings(
+      seed: {
+        _storeKey:
+            '{"version":1,"overrides":{'
+            '"a":{"multiplier":1.02},"b":{"multiplier":0.98}}}',
+      },
+      readError: StateError('settings read failed'),
+    );
+    final source = FakeMonitorMetricsSource(
+      const MonitorMetrics(id: 'a', logicalWidth: 2560, logicalHeight: 1440),
+    );
+    final c = DisplayCalibrationController(
+      source: source,
+      store: SettingsDisplayCalibrationStore(settings),
+    );
+    await c.initialize();
+    expect(await c.saveManualMultiplier(1.05), isFalse);
+    expect(await c.clearManualMultiplier(), isFalse);
+    expect(settings.writes, isEmpty);
+    expect(c.state.multiplier, 1.0);
+    expect(c.state.manualOverride, isFalse);
   });
 
   group('SettingsDisplayCalibrationStore', () {
@@ -253,5 +374,62 @@ void main() {
         'good': {'multiplier': 1.01},
       });
     });
+
+    test(
+      'surfaces a settings read failure instead of returning empty',
+      () async {
+        final settings = _ControlledSettings(
+          seed: {
+            _storeKey: '{"version":1,"overrides":{"b":{"multiplier":0.98}}}',
+          },
+          readError: StateError('settings db unavailable'),
+        );
+        final store = SettingsDisplayCalibrationStore(settings);
+        await expectLater(
+          store.loadOverrides(),
+          throwsA(isA<DisplayCalibrationLoadException>()),
+        );
+      },
+    );
+
+    test('surfaces a settings write failure', () async {
+      for (final settings in [
+        _ControlledSettings(writeError: StateError('settings db unavailable')),
+        _ControlledSettings(writeResult: 0),
+      ]) {
+        final store = SettingsDisplayCalibrationStore(settings);
+        await expectLater(
+          store.saveOverrides({'a': 1.02}),
+          throwsA(isA<DisplayCalibrationSaveException>()),
+        );
+      }
+    });
   });
+}
+
+/// [FakeSettings] with injectable read/write failures and write return value.
+class _ControlledSettings extends FakeSettings {
+  _ControlledSettings({
+    Map<String, String>? seed,
+    this.readError,
+    this.writeError,
+    this.writeResult = 1,
+  }) : super(seed);
+
+  final Object? readError;
+  final Object? writeError;
+  final int writeResult;
+
+  @override
+  Future<String?> getSetting(String key) async {
+    if (readError != null) throw readError!;
+    return super.getSetting(key);
+  }
+
+  @override
+  Future<int> setSetting(String key, String value) async {
+    if (writeError != null) throw writeError!;
+    if (writeResult != 1) return writeResult;
+    return super.setSetting(key, value);
+  }
 }
