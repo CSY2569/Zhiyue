@@ -196,13 +196,109 @@ void main() {
         final border = theme.inputDecorationTheme.border;
         expect(border, isA<OutlineInputBorder>());
         expect(theme.inputDecorationTheme.filled, isTrue);
-        expect(
-          tester.getSize(find.byType(AiComposerField)).height,
-          greaterThanOrEqualTo(38),
-        );
+        expect(tester.getSize(find.byType(AiComposerField)).height, 38);
         expect(tester.takeException(), isNull);
       });
     }
+  });
+
+  group('AI composer is a 38px field with an optional send pill', () {
+    Future<void> pumpComposer(
+      WidgetTester tester, {
+      required bool showSendButton,
+      required void Function(String) onSend,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _theme(AppSkin.editorial),
+          home: Scaffold(
+            body: AiComposerField(
+              hint: '向 AI 提问…',
+              onSend: onSend,
+              showSendButton: showSendButton,
+            ),
+          ),
+        ),
+      );
+    }
+
+    testWidgets('single line is exactly 38 high without the send button', (
+      tester,
+    ) async {
+      await pumpComposer(tester, showSendButton: false, onSend: (_) {});
+      expect(tester.getSize(find.byType(AiComposerField)).height, 38);
+      expect(find.byType(FilledButton), findsNothing);
+    });
+
+    testWidgets('single line is exactly 38 high with the send pill', (
+      tester,
+    ) async {
+      await pumpComposer(tester, showSendButton: true, onSend: (_) {});
+      expect(tester.getSize(find.byType(AiComposerField)).height, 38);
+      final pill = find.widgetWithText(FilledButton, '发送');
+      expect(pill, findsOneWidget);
+      expect(tester.getSize(pill).height, 38);
+      // The pill shape comes from the theme (StadiumBorder / 999 radius).
+      final surface = tester.widget<Material>(
+        find.descendant(of: pill, matching: find.byType(Material)).first,
+      );
+      expect(surface.shape, isA<StadiumBorder>());
+    });
+
+    testWidgets('multiline text grows the field past 38 in both variants', (
+      tester,
+    ) async {
+      for (final showSendButton in [false, true]) {
+        await pumpComposer(
+          tester,
+          showSendButton: showSendButton,
+          onSend: (_) {},
+        );
+        await tester.enterText(
+          find.byType(TextField),
+          '第一行\n第二行\n第三行',
+        );
+        await tester.pump();
+        expect(
+          tester.getSize(find.byType(AiComposerField)).height,
+          greaterThan(38),
+          reason: 'showSendButton: $showSendButton',
+        );
+      }
+    });
+
+    testWidgets('tapping the send pill sends and clears the field', (
+      tester,
+    ) async {
+      final sent = <String>[];
+      await pumpComposer(tester, showSendButton: true, onSend: sent.add);
+      await tester.enterText(find.byType(TextField), '  你好  ');
+      await tester.tap(find.widgetWithText(FilledButton, '发送'));
+      await tester.pump();
+      expect(sent, ['你好']);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller?.text,
+        isEmpty,
+      );
+    });
+
+    testWidgets('the send pill is disabled while streaming', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _theme(AppSkin.editorial),
+          home: Scaffold(
+            body: AiComposerField(
+              hint: '向 AI 提问…',
+              enabled: false,
+              showSendButton: true,
+              onSend: (_) {},
+            ),
+          ),
+        ),
+      );
+      final pill = find.widgetWithText(FilledButton, '发送');
+      expect(tester.widget<FilledButton>(pill).onPressed, isNull);
+    });
   });
 
   group('AI side panel smoke', () {
