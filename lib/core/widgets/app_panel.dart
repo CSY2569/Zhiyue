@@ -7,6 +7,11 @@ import 'package:rbwa/core/theme/app_skin.dart';
 ///
 /// The shadow lives on the outer [DecoratedBox] so the inner [ClipRRect] does
 /// not clip it; the child is clipped to the rounded shape.
+///
+/// The child sits on a transparent [Material] inside the clip, so tappable
+/// descendants ([ListTile], [InkWell], ...) get an ink surface and satisfy
+/// Flutter's "No Material widget found" assertion without every caller adding
+/// its own workaround.
 class AppPanel extends StatelessWidget {
   const AppPanel({
     super.key,
@@ -39,7 +44,10 @@ class AppPanel extends StatelessWidget {
             : null,
         boxShadow: shadow ? (spec?.panelShadow ?? const <BoxShadow>[]) : const [],
       ),
-      child: ClipRRect(borderRadius: r, child: child),
+      child: ClipRRect(
+        borderRadius: r,
+        child: Material(type: MaterialType.transparency, child: child),
+      ),
     );
   }
 }

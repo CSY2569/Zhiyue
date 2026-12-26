@@ -176,13 +176,9 @@ class _AiConversationsPageState extends ConsumerState<AiConversationsPage> {
               ),
             ),
           ),
-          // The panel paints the surface above the page's Material; give the
-          // rows their own transparent ink surface so ripples and backgrounds
-          // are not hidden behind the panel's DecoratedBox.
-          child: Material(
-            type: MaterialType.transparency,
-            child: list,
-          ),
+          // AppPanel supplies the ink surface for the rows; this column only
+          // adds the divider against the conversation pane.
+          child: list,
         ),
       );
     }
