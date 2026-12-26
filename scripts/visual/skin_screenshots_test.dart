@@ -33,6 +33,12 @@ import '../../test/helpers/fake_translation_repo.dart';
 //
 // It renders LibraryPage and SettingsPage for the 3 skins x 2 brightnesses
 // and writes build/screenshots/{library,settings}-{skin}-{brightness}.png.
+// Since the UI unification the library render covers the docked 208px rail
+// with its 设置 / 明暗 footer, the four-button home title row, the shared
+// search + format filter, the unified book cards and the bottom-right import
+// FAB; the settings render covers its 860px content column and in-page header.
+// The three skins share one skeleton; only palette, title font and accent
+// differ (A/B Mist, C warm).
 // Fonts are loaded explicitly because flutter test does not register the
 // app's assets with the engine:
 //   * ZhiYueSerif     -> assets/fonts/ZhiYueSerif-Bold.otf (bundled)
@@ -73,7 +79,7 @@ Book _book(int id, String title, String cover, int pages) => Book(
   importedAt: 'now',
 );
 
-/// Four fake books so the shelf shows the book-card variants. Covers are
+/// Four fake books so the shelf shows the unified book cards. Covers are
 /// committed under scripts/visual/covers so the render is reproducible.
 class _Books extends LibraryBooksNotifier {
   @override
