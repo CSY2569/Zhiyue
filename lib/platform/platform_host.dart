@@ -6,6 +6,7 @@ import 'package:rbwa/core/layout_breakpoints.dart';
 import 'package:rbwa/features/bilingual/widgets/translated_pane.dart';
 import 'package:rbwa/features/reader/widgets/reader_toolbar.dart';
 import 'package:rbwa/platform/desktop/desktop_host.dart';
+import 'package:rbwa/platform/display_metrics.dart';
 
 /// Result of a platform bootstrap step (currently: OCR model installation).
 class BootStatus {
@@ -86,6 +87,14 @@ abstract class PlatformHost {
 
   /// Initialize the Rust core. Returns false when it is unusable.
   Future<bool> initCore() async => true;
+
+  /// The geometry of the display the window is currently on, or null when the
+  /// platform cannot report it.
+  Future<MonitorMetrics?> currentMonitorMetrics() async => null;
+
+  /// Call [onChanged] (debounced by the platform) when the window or display
+  /// geometry may have changed. Implementations must not poll while idle.
+  void listenForDisplayChanges(VoidCallback onChanged) {}
 
   /// Register process-level callbacks (memory pressure, etc.).
   void attachLifecycle(ProviderContainer container) {}
