@@ -26,7 +26,7 @@ class OverlayPanel extends StatelessWidget {
     final spec = theme.extension<SkinSpec>();
     return Container(
       key: const Key('overlay-panel'),
-      decoration: BoxDecoration(color: theme.colorScheme.surface),
+      decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerLow),
       child: Column(
         children: [
           Padding(

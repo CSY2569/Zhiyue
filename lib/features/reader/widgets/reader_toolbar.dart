@@ -39,11 +39,9 @@ class ReaderToolbar extends ConsumerWidget implements PreferredSizeWidget {
     final notifier = ref.read(viewerProvider.notifier);
     final theme = Theme.of(context);
     final spec = theme.extension<SkinSpec>();
-    // The bottom rule belongs to the skin, exactly like the title bar: a
-    // hairline on the paper and graphite bars, none on the warm cream bar.
-    final ruleColor = spec?.skin == AppSkin.warm
-        ? null
-        : (spec?.hairline ?? theme.colorScheme.outlineVariant);
+    // The reader chrome sits on the same surface and rule colour as the
+    // window bar, on every skin.
+    final ruleColor = spec?.hairline ?? theme.colorScheme.outlineVariant;
     final markActive = ref.watch(
       markToolProvider.select((s) => s.tool != null),
     );
@@ -53,10 +51,8 @@ class ReaderToolbar extends ConsumerWidget implements PreferredSizeWidget {
       height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        border: ruleColor == null
-            ? null
-            : Border(bottom: BorderSide(color: ruleColor)),
+        color: theme.colorScheme.surfaceContainerLow,
+        border: Border(bottom: BorderSide(color: ruleColor)),
       ),
       child: Row(
         children: [

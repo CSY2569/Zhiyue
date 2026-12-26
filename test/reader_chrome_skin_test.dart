@@ -100,16 +100,11 @@ void main() {
           find.byKey(const Key('reader-toolbar')),
         );
         final decoration = bar.decoration as BoxDecoration;
-        expect(decoration.color, theme.colorScheme.surface);
+        expect(decoration.color, theme.colorScheme.surfaceContainerLow);
         final border = decoration.border as Border?;
-        if (skin == AppSkin.warm) {
-          // Warm keeps the reader bar seamless, like its title bar.
-          expect(border, isNull);
-        } else {
-          expect(border, isNotNull);
-          expect(border!.bottom.width, 1);
-          expect(border.bottom.color, spec.hairline);
-        }
+        expect(border, isNotNull);
+        expect(border!.bottom.width, 1);
+        expect(border.bottom.color, spec.hairline);
         expect(tester.takeException(), isNull);
       });
     }
@@ -138,7 +133,7 @@ void main() {
             find.byKey(const Key('overlay-panel')),
           );
           final decoration = panel.decoration as BoxDecoration;
-          expect(decoration.color, theme.colorScheme.surface);
+          expect(decoration.color, theme.colorScheme.surfaceContainerLow);
 
           final divider = tester.widget<Divider>(find.byType(Divider));
           expect(divider.color, spec.hairline);

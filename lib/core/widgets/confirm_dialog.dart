@@ -7,8 +7,8 @@ import 'package:rbwa/core/widgets/app_overlay.dart';
 /// conversation, clear marks): title + content + 取消 / confirm actions.
 /// Returns true when confirmed.
 ///
-/// Rendered with [AppDialog] so it matches the library's floating panels
-/// (18dp radius, panel fill, serif title) instead of Material's default
+/// Rendered with [AppDialog] so it matches the app's panel surfaces
+/// (16dp radius, panel fill, skin title face) instead of Material's default
 /// 28dp AlertDialog.
 ///
 /// [confirmStyle] controls the confirm button: [ConfirmButtonStyle.destructive]

@@ -7,14 +7,13 @@ import 'package:rbwa/core/widgets/app_focus_ring.dart';
 
 /// Shared shells for every modal surface (dialogs, bottom sheets, menus).
 ///
-/// The library page is built from two rounded floating panels; Material's
-/// stock `AlertDialog` / `showModalBottomSheet` / `PopupMenu` use different
-/// radii, elevations and paddings, so they read as a different product
-/// bolted on. Everything here reuses the skin's panel tokens
+/// Material's stock `AlertDialog` / `showModalBottomSheet` / `PopupMenu` use
+/// different radii, elevations and paddings, so they read as a different
+/// product bolted on. Everything here reuses the skin's panel tokens
 /// ([SkinSpec.panelRadius], [SkinSpec.panelShadow], the Fibonacci spacing
-/// ladder), falling back to the legacy Golden tokens when the theme carries
-/// no [SkinSpec], so a confirmation dialog looks like it belongs to the
-/// shelf.
+/// ladder), falling back to the unified 16px panel radius and no shadow when
+/// the theme carries no [SkinSpec], so a confirmation dialog looks like it
+/// belongs to the shelf.
 ///
 /// Text treatment follows the skin's title face (the editorial skin uses
 /// `ZhiYueSerif`, the others stay sans), with plain body text and a
@@ -49,7 +48,7 @@ BorderRadius _actionFocusRadius(BuildContext context, {required bool primary}) {
       : BorderRadius.circular(spec?.radiusMedium ?? 10);
 }
 
-/// A modal dialog matching the floating-panel language.
+/// A modal dialog matching the unified panel language.
 ///
 /// Layout: title, optional subtitle, body, then a right-aligned action
 /// row. Width is capped at 420dp and inset by [Golden.s34] so it never
@@ -93,11 +92,10 @@ class AppDialog extends StatelessWidget {
           decoration: BoxDecoration(
             color: appOverlayColor(context),
             borderRadius: BorderRadius.circular(
-              spec?.panelRadius ?? Golden.radiusPanel,
+              spec?.panelRadius ?? 16,
             ),
             border: Border.all(color: appOverlayBorder(context)),
-            boxShadow:
-                spec?.panelShadow ?? Golden.panelShadow(theme.brightness),
+            boxShadow: spec?.panelShadow ?? const <BoxShadow>[],
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -218,7 +216,7 @@ class AppDialogAction extends StatelessWidget {
   }
 }
 
-/// A bottom sheet matching the floating-panel language.
+/// A bottom sheet matching the unified panel language.
 ///
 /// Rounded top corners, a grab handle, a title row and an optional
 /// trailing close button. Content is padded by [_pad] and scrolls when tall.
@@ -248,10 +246,10 @@ class AppSheet extends StatelessWidget {
       decoration: BoxDecoration(
         color: appOverlayColor(context),
         borderRadius: BorderRadius.vertical(
-          top: Radius.circular(spec?.panelRadius ?? Golden.radiusPanel),
+          top: Radius.circular(spec?.panelRadius ?? 16),
         ),
         border: Border.all(color: appOverlayBorder(context)),
-        boxShadow: spec?.panelShadow,
+        boxShadow: spec?.panelShadow ?? const <BoxShadow>[],
       ),
       child: SafeArea(
         top: false,

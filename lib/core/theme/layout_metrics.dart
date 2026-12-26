@@ -11,9 +11,9 @@
 ///    paper folded in half (A5 = 148×210mm, 32开 = 130×184mm, both ≈1:1.42),
 ///    so its proportion is √2 rather than φ. Using φ made the covers ~9%
 ///    taller than any real book, which is why they read as "posters".
-///  * **φ (1.618…)** for the *layout* -- the navigation rail is a φ⁴
-///    subdivision of the window, and the header is a φ multiple of the icon
-///    row.
+///  * **φ (1.618…)** for proportional math -- kept for ratio-based
+///    calculations; the docked rail and window bar take fixed sizes from the
+///    design system rather than a φ subdivision of the window.
 ///  * **Fibonacci spacing** (8, 13, 21, 34, 55, 89) for *rhythm* -- each step
 ///    is ≈ φ× the previous, so gaps feel consistently related instead of
 ///    being independent pixel choices.
@@ -23,8 +23,7 @@
 /// instead of inflating cards. That is what makes the shelf read as a shelf.
 library;
 
-import 'package:flutter/material.dart'
-    show Brightness, BoxShadow, Colors, Offset, ThemeData;
+import 'package:flutter/material.dart' show ThemeData;
 
 /// Golden-ratio layout constants and helpers.
 abstract final class Golden {
@@ -34,7 +33,7 @@ abstract final class Golden {
   /// φ² ≈ 2.618.
   static const double phi2 = 2.6180339887498949;
 
-  /// φ⁴ ≈ 6.854 -- used to derive the rail from the window width.
+  /// φ⁴ ≈ 6.854.
   static const double phi4 = 6.854101966249685;
 
   // ---------------------------------------------------------------------
@@ -90,37 +89,6 @@ abstract final class Golden {
     return size * 1.25 * textScale;
   }
 
-  /// Page header height: 64 = 40 × φ.
-  static const double headerHeight = 64;
-
-  /// Corner radii on the phi ladder: 8 / 13 / 18.
-  ///
-  /// Legacy: new components should read `SkinSpec.radiusSmall` /
-  /// `radiusMedium` / `panelRadius` instead of these constants. They remain
-  /// only for P3 legacy consumers (dialogs, sheets, menus via
-  /// `app_overlay.dart`) and for geometry/layout math.
-  ///
-  /// [radiusPanel] is the floating-panel / overlay radius: dialogs, bottom
-  /// sheets and menus all use it so popups read as the same material as the
-  /// library's two panels.
-  static const double radiusSmall = 8;
-  static const double radiusMedium = 13;
-  static const double radiusPanel = 18;
-
-  /// Soft shadow shared by every raised surface (panels, dialogs, sheets).
-  ///
-  /// Legacy: new components should read `SkinSpec.panelShadow`; this helper
-  /// remains for P3 legacy consumers such as `app_overlay.dart`.
-  static List<BoxShadow> panelShadow(Brightness brightness) => [
-        BoxShadow(
-          color: Colors.black.withValues(
-            alpha: brightness == Brightness.dark ? 0.42 : 0.14,
-          ),
-          blurRadius: 22,
-          offset: const Offset(0, 6),
-        ),
-      ];
-
   /// Default nav rail width: 128 × φ ≈ 207, rounded to 208.
   static const double railDefaultWidth = 208;
 
@@ -143,13 +111,6 @@ abstract final class Golden {
   /// single 318dp card, which is far worse than a slightly narrow one.
   static const double minCardWidth = 140;
   static const double maxCardWidth = 216;
-
-  /// Rail width for a given window: one φ⁴ subdivision of the width, held
-  /// inside [208, 264] so it stays a nav rail rather than a panel.
-  static double railWidthFor(double viewportWidth) {
-    if (viewportWidth <= 0) return railDefaultWidth;
-    return (viewportWidth / phi4).clamp(railDefaultWidth, 264.0);
-  }
 
   /// Grid columns and exact card width for [availableWidth] (already minus
   /// page padding).
@@ -207,8 +168,4 @@ abstract final class Golden {
         metaFontSize * 1.2 * textScale +
         2.0; // font-metric slack
   }
-
-  /// Horizontal page padding: generous on desktop, tighter on phones.
-  static double pagePaddingFor(double width) =>
-      width < 700 ? s13 : s34;
 }

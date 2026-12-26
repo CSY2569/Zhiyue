@@ -74,9 +74,7 @@ void main() {
     });
 
     test('an 11" tablet (~776dp) gets a 2-3 column shelf', () {
-      // The rail takes 208dp, leaving ~568dp for the grid.
-      final pad = Golden.pagePaddingFor(776);
-      final grid = Golden.gridFor(776 - 208 - pad * 2);
+      final grid = Golden.gridFor(shelfWidth(776));
       expect(grid.columns, inInclusiveRange(2, 3));
       // Cards stay inside the target band instead of stretching to fill.
       expect(grid.cardWidth,
@@ -84,8 +82,7 @@ void main() {
     });
 
     test('a desktop window adds columns, not card size', () {
-      final pad = Golden.pagePaddingFor(1280);
-      final grid = Golden.gridFor(1280 - Golden.railDefaultWidth - pad * 2);
+      final grid = Golden.gridFor(shelfWidth(1280));
       expect(grid.columns, greaterThanOrEqualTo(4));
       expect(grid.cardWidth,
           inInclusiveRange(Golden.minCardWidth, Golden.maxCardWidth));
@@ -154,11 +151,8 @@ void main() {
   });
 
   group('rail width', () {
-    test('scales with the window but stays a rail', () {
-      expect(Golden.railWidthFor(0), Golden.railDefaultWidth);
-      expect(Golden.railWidthFor(700), Golden.railDefaultWidth);
-      expect(Golden.railWidthFor(1280), inInclusiveRange(208, 264));
-      expect(Golden.railWidthFor(3000), lessThanOrEqualTo(264));
+    test('the docked rail is a fixed 208dp column', () {
+      expect(Golden.railDefaultWidth, 208);
     });
   });
 }

@@ -205,6 +205,58 @@ void main() {
     });
   }
 
+  group('without a SkinSpec', () {
+    testWidgets('AppDialog falls back to radius 16 and no shadow',
+        (tester) async {
+      final theme = ThemeData();
+      await tester.pumpWidget(_opener(
+        theme,
+        (context) => showConfirmDialog(
+          context,
+          title: '删除书籍',
+          content: '确定删除？',
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AppDialog), findsOneWidget);
+      final panel = _panel(
+        tester,
+        find.byType(AppDialog),
+        radius: BorderRadius.circular(16),
+      );
+      expect(panel.color, theme.colorScheme.surfaceContainerLow);
+      // The fallback is the neutral empty list, not the old Golden shadow.
+      expect(panel.boxShadow, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('AppSheet falls back to radius 16 and no shadow', (tester) async {
+      final theme = ThemeData();
+      await tester.pumpWidget(_opener(
+        theme,
+        (context) => showAppSheet<void>(
+          context,
+          title: '标题',
+          children: const [SizedBox(height: 8)],
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AppSheet), findsOneWidget);
+      final panel = _panel(
+        tester,
+        find.byType(AppSheet),
+        radius: BorderRadius.vertical(top: const Radius.circular(16)),
+      );
+      expect(panel.color, theme.colorScheme.surfaceContainerLow);
+      expect(panel.boxShadow, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   testWidgets('showAppSheet forwards showClose to the shared shell',
       (tester) async {
     await tester.pumpWidget(_opener(
