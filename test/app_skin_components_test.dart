@@ -193,8 +193,8 @@ void main() {
           .widget<Container>(find.byKey(const Key('book-bare-cover')));
       final decoration = cover.decoration as BoxDecoration;
       expect(decoration.boxShadow, equals(spec.coverShadow));
-      // Editorial covers keep the medium radius (6), not the 2px card step.
-      expect(spec.radiusMedium, 6);
+      // Covers keep the shared medium radius token (Task 6 narrows this).
+      expect(spec.radiusMedium, 10);
       expect(decoration.borderRadius,
           BorderRadius.circular(spec.radiusMedium));
       expect(decoration.border, isNull);

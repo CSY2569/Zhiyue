@@ -30,8 +30,17 @@ class AppTheme {
   }) {
     final t = SkinColors.of(skin, brightness);
     final spec = SkinSpec.of(skin, brightness);
-    final seeded =
-        ColorScheme.fromSeed(seedColor: t.accent, brightness: brightness);
+    // Keep the pre-Mist accent as the seed. fromSeed derives secondaryContainer,
+    // tertiaryContainer, onSurfaceVariant and other neutral roles from it; the
+    // spec says only accent tokens change, so these roles must stay as they were.
+    final seed = switch ((skin, brightness)) {
+      (AppSkin.editorial, Brightness.light) => const Color(0xFFB23A2E),
+      (AppSkin.editorial, Brightness.dark) => const Color(0xFFD2604F),
+      (AppSkin.graphite, Brightness.light) => const Color(0xFFB8791F),
+      (AppSkin.graphite, Brightness.dark) => const Color(0xFFE0A458),
+      _ => t.accent, // warm keeps its own accent; C's palette is unchanged
+    };
+    final seeded = ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
     final scheme = seeded.copyWith(
       primary: t.accent,
       onPrimary: t.onAccent,
@@ -89,6 +98,8 @@ class AppTheme {
     final radiusSmall = BorderRadius.circular(t.radiusSmall);
     final radiusMedium = BorderRadius.circular(t.radiusMedium);
     final radiusPanel = BorderRadius.circular(t.radiusPanel);
+    final hoverAlpha = brightness == Brightness.light ? 0.07 : 0.09;
+    final pressedAlpha = brightness == Brightness.light ? 0.12 : 0.15;
 
     return ThemeData(
       useMaterial3: true,
@@ -96,9 +107,9 @@ class AppTheme {
       colorScheme: scheme,
       // Hover, press and keyboard-focus feedback are accent tints so every
       // skin's interaction state reads as part of its palette.
-      hoverColor: t.accent.withValues(alpha: 0.06),
-      splashColor: t.accent.withValues(alpha: 0.12),
-      highlightColor: t.accent.withValues(alpha: 0.08),
+      hoverColor: t.accent.withValues(alpha: hoverAlpha),
+      splashColor: t.accent.withValues(alpha: pressedAlpha),
+      highlightColor: t.accent.withValues(alpha: pressedAlpha),
       focusColor: t.accent.withValues(alpha: 0.18),
       textTheme: textTheme,
       visualDensity: VisualDensity.adaptivePlatformDensity,

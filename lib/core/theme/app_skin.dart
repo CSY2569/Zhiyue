@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
-/// The three app skins (皮肤) — see docs/superpowers/specs/2026-12-25-app-skins-design.md.
+/// The three app skins (皮肤) — see
+/// docs/superpowers/specs/2026-12-26-ui-unification-design.md.
 /// A skin drives app chrome only; the reading page palette (ReadingPalette)
 /// stays independent.
 enum AppSkin { editorial, graphite, warm }
@@ -20,7 +21,9 @@ AppSkin? parseAppSkin(String raw) {
 }
 
 /// Full color/shape token set for one skin at one brightness.
-/// Values are normative (spec §3); do not tweak without updating the spec.
+/// Values are normative (spec §4); do not tweak without updating the spec.
+/// All skins share the same shape and shadow geometry; only colors differ
+/// (and C keeps its warm accent).
 @immutable
 class SkinColors {
   const SkinColors({
@@ -42,6 +45,7 @@ class SkinColors {
     required this.radiusPanel,
     required this.cardRadius,
     required this.panelShadow,
+    required this.cardShadow,
     required this.coverShadow,
     required this.serifTitles,
   });
@@ -50,7 +54,7 @@ class SkinColors {
   final Color accentContainer, onAccentContainer, secondary, onSecondary, error;
   final Color hairline;
   final double radiusSmall, radiusMedium, radiusPanel, cardRadius;
-  final List<BoxShadow> panelShadow, coverShadow;
+  final List<BoxShadow> panelShadow, cardShadow, coverShadow;
   final bool serifTitles;
 
   static SkinColors of(AppSkin skin, Brightness b) => switch ((skin, b)) {
@@ -84,6 +88,7 @@ class SkinColors {
           other.radiusPanel == radiusPanel &&
           other.cardRadius == cardRadius &&
           listEquals(other.panelShadow, panelShadow) &&
+          listEquals(other.cardShadow, cardShadow) &&
           listEquals(other.coverShadow, coverShadow) &&
           other.serifTitles == serifTitles;
 
@@ -92,59 +97,64 @@ class SkinColors {
         background, surface, card, text, muted, accent, onAccent,
         accentContainer, onAccentContainer, secondary, onSecondary, error,
         hairline, radiusSmall, radiusMedium, radiusPanel, cardRadius,
-        Object.hashAll(panelShadow), Object.hashAll(coverShadow),
+        Object.hashAll(panelShadow), Object.hashAll(cardShadow),
+        Object.hashAll(coverShadow),
         serifTitles,
       ]);
 
   static const _editorialLight = SkinColors(
     background: Color(0xFFF4F0E8), surface: Color(0xFFEFEAE0), card: Color(0xFFFBF8F1),
     text: Color(0xFF23201B), muted: Color(0xFF8A8478),
-    accent: Color(0xFFB23A2E), onAccent: Color(0xFFFFFFFF),
-    accentContainer: Color(0xFFEBD3CE), onAccentContainer: Color(0xFF3B1512),
+    accent: Color(0xFF3F6E9E), onAccent: Color(0xFFFFFFFF),
+    accentContainer: Color(0xFFE5EFF8), onAccentContainer: Color(0xFF2B4A66),
     secondary: Color(0xFF6F6A5E), onSecondary: Color(0xFFFFFFFF),
     error: Color(0xFFA23B30), hairline: Color(0x2423201B),
-    radiusSmall: 2, radiusMedium: 6, radiusPanel: 12, cardRadius: 2,
-    panelShadow: [BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, 2))],
-    coverShadow: [BoxShadow(color: Color(0x1F281E0F), blurRadius: 12, offset: Offset(0, 6))],
+    radiusSmall: 6, radiusMedium: 10, radiusPanel: 16, cardRadius: 12,
+    panelShadow: [BoxShadow(color: Color(0x14000000), blurRadius: 30, offset: Offset(0, 12))],
+    cardShadow: [BoxShadow(color: Color(0x11000000), blurRadius: 16, offset: Offset(0, 6))],
+    coverShadow: [BoxShadow(color: Color(0x1F281E0F), blurRadius: 10, offset: Offset(0, 4))],
     serifTitles: true,
   );
 
   static const _editorialDark = SkinColors(
     background: Color(0xFF171513), surface: Color(0xFF1E1B17), card: Color(0xFF221F1A),
     text: Color(0xFFEDE8DD), muted: Color(0xFFA39B8B),
-    accent: Color(0xFFD2604F), onAccent: Color(0xFFFFFFFF),
-    accentContainer: Color(0xFF4A2823), onAccentContainer: Color(0xFFF2D8D4),
+    accent: Color(0xFF8FB6DF), onAccent: Color(0xFF14212E),
+    accentContainer: Color(0xFF223549), onAccentContainer: Color(0xFFDCEAF7),
     secondary: Color(0xFF9A9384), onSecondary: Color(0xFF171513),
     error: Color(0xFFE07B70), hairline: Color(0x24EDE8DD),
-    radiusSmall: 2, radiusMedium: 6, radiusPanel: 12, cardRadius: 2,
-    panelShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 12, offset: Offset(0, 2))],
-    coverShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 14, offset: Offset(0, 6))],
+    radiusSmall: 6, radiusMedium: 10, radiusPanel: 16, cardRadius: 12,
+    panelShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 36, offset: Offset(0, 14))],
+    cardShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 16, offset: Offset(0, 6))],
+    coverShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 10, offset: Offset(0, 4))],
     serifTitles: true,
   );
 
   static const _graphiteLight = SkinColors(
     background: Color(0xFFFAFAF8), surface: Color(0xFFFFFFFF), card: Color(0xFFFFFFFF),
     text: Color(0xFF1A1917), muted: Color(0xFF77766F),
-    accent: Color(0xFFB8791F), onAccent: Color(0xFFFFFFFF),
-    accentContainer: Color(0xFFF3E3C9), onAccentContainer: Color(0xFF3B2C17),
+    accent: Color(0xFF3F6E9E), onAccent: Color(0xFFFFFFFF),
+    accentContainer: Color(0xFFE5EFF8), onAccentContainer: Color(0xFF2B4A66),
     secondary: Color(0xFF6E6D68), onSecondary: Color(0xFFFFFFFF),
     error: Color(0xFFC2453B), hairline: Color(0x1F000000),
-    radiusSmall: 4, radiusMedium: 6, radiusPanel: 8, cardRadius: 6,
-    panelShadow: [],
-    coverShadow: [],
+    radiusSmall: 6, radiusMedium: 10, radiusPanel: 16, cardRadius: 12,
+    panelShadow: [BoxShadow(color: Color(0x14000000), blurRadius: 30, offset: Offset(0, 12))],
+    cardShadow: [BoxShadow(color: Color(0x12000000), blurRadius: 16, offset: Offset(0, 6))],
+    coverShadow: [BoxShadow(color: Color(0x14000000), blurRadius: 10, offset: Offset(0, 4))],
     serifTitles: false,
   );
 
   static const _graphiteDark = SkinColors(
     background: Color(0xFF101112), surface: Color(0xFF16171A), card: Color(0xFF1B1C1F),
     text: Color(0xFFE7E5E0), muted: Color(0xFF8B8A86),
-    accent: Color(0xFFE0A458), onAccent: Color(0xFF141312),
-    accentContainer: Color(0xFF3B2C17), onAccentContainer: Color(0xFFF3E3C9),
+    accent: Color(0xFF8FB6DF), onAccent: Color(0xFF14212E),
+    accentContainer: Color(0xFF223549), onAccentContainer: Color(0xFFDCEAF7),
     secondary: Color(0xFFA4A29C), onSecondary: Color(0xFF141312),
     error: Color(0xFFE0776E), hairline: Color(0x1AFFFFFF),
-    radiusSmall: 4, radiusMedium: 6, radiusPanel: 8, cardRadius: 6,
-    panelShadow: [],
-    coverShadow: [],
+    radiusSmall: 6, radiusMedium: 10, radiusPanel: 16, cardRadius: 12,
+    panelShadow: [BoxShadow(color: Color(0x40000000), blurRadius: 36, offset: Offset(0, 14))],
+    cardShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 16, offset: Offset(0, 6))],
+    coverShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 10, offset: Offset(0, 4))],
     serifTitles: false,
   );
 
@@ -155,9 +165,10 @@ class SkinColors {
     accentContainer: Color(0xFFF0DFD3), onAccentContainer: Color(0xFF2E1A10),
     secondary: Color(0xFF7C8C6E), onSecondary: Color(0xFFFFFFFF),
     error: Color(0xFFB34A34), hairline: Color(0x1A2E2A24),
-    radiusSmall: 10, radiusMedium: 14, radiusPanel: 20, cardRadius: 14,
-    panelShadow: [BoxShadow(color: Color(0x1A3C2814), blurRadius: 24, offset: Offset(0, 8))],
-    coverShadow: [BoxShadow(color: Color(0x1A3C2814), blurRadius: 18, offset: Offset(0, 8))],
+    radiusSmall: 6, radiusMedium: 10, radiusPanel: 16, cardRadius: 12,
+    panelShadow: [BoxShadow(color: Color(0x1A3C2814), blurRadius: 30, offset: Offset(0, 12))],
+    cardShadow: [BoxShadow(color: Color(0x1A3C2814), blurRadius: 16, offset: Offset(0, 6))],
+    coverShadow: [BoxShadow(color: Color(0x1A3C2814), blurRadius: 10, offset: Offset(0, 4))],
     serifTitles: false,
   );
 
@@ -168,15 +179,17 @@ class SkinColors {
     accentContainer: Color(0xFF3E2A1F), onAccentContainer: Color(0xFFF0DFD3),
     secondary: Color(0xFF93A283), onSecondary: Color(0xFF1C1915),
     error: Color(0xFFE0876F), hairline: Color(0x1AEFE9DE),
-    radiusSmall: 10, radiusMedium: 14, radiusPanel: 20, cardRadius: 14,
-    panelShadow: [BoxShadow(color: Color(0x40000000), blurRadius: 24, offset: Offset(0, 8))],
-    coverShadow: [BoxShadow(color: Color(0x52000000), blurRadius: 20, offset: Offset(0, 8))],
+    radiusSmall: 6, radiusMedium: 10, radiusPanel: 16, cardRadius: 12,
+    panelShadow: [BoxShadow(color: Color(0x40000000), blurRadius: 36, offset: Offset(0, 14))],
+    cardShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 16, offset: Offset(0, 6))],
+    coverShadow: [BoxShadow(color: Color(0x52000000), blurRadius: 10, offset: Offset(0, 4))],
     serifTitles: false,
   );
 }
 
-/// Theme extension carrying the skin's structural variants and extra tokens
-/// that a plain Material [ThemeData] cannot express.
+/// Theme extension carrying the skin's extra tokens (and, for now, the legacy
+/// structural variants Task 6 removes) that a plain Material [ThemeData] cannot
+/// express. Shape tokens are shared across all skins per the unified spec.
 @immutable
 class SkinSpec extends ThemeExtension<SkinSpec> {
   const SkinSpec({
@@ -197,6 +210,7 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
     required this.radiusMedium,
     required this.radiusSmall,
     required this.panelShadow,
+    required this.cardShadow,
     required this.coverShadow,
     required this.serifTitles,
   });
@@ -210,7 +224,7 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
   final SkinButtonStyle buttonStyle;
   final Color accent, onAccent, mutedText, hairline, cardColor;
   final double panelRadius, cardRadius, radiusMedium, radiusSmall;
-  final List<BoxShadow> panelShadow, coverShadow;
+  final List<BoxShadow> panelShadow, cardShadow, coverShadow;
   final bool serifTitles;
 
   static SkinSpec of(AppSkin skin, Brightness b) {
@@ -252,6 +266,7 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
       radiusMedium: t.radiusMedium,
       radiusSmall: t.radiusSmall,
       panelShadow: t.panelShadow,
+      cardShadow: t.cardShadow,
       coverShadow: t.coverShadow,
       serifTitles: t.serifTitles,
     );
@@ -265,7 +280,8 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
     Color? accent, Color? onAccent, Color? mutedText, Color? hairline,
     Color? cardColor, double? panelRadius, double? cardRadius,
     double? radiusMedium, double? radiusSmall,
-    List<BoxShadow>? panelShadow, List<BoxShadow>? coverShadow,
+    List<BoxShadow>? panelShadow, List<BoxShadow>? cardShadow,
+    List<BoxShadow>? coverShadow,
     bool? serifTitles,
   }) => SkinSpec(
         skin: skin ?? this.skin,
@@ -285,6 +301,7 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
         radiusMedium: radiusMedium ?? this.radiusMedium,
         radiusSmall: radiusSmall ?? this.radiusSmall,
         panelShadow: panelShadow ?? this.panelShadow,
+        cardShadow: cardShadow ?? this.cardShadow,
         coverShadow: coverShadow ?? this.coverShadow,
         serifTitles: serifTitles ?? this.serifTitles,
       );
@@ -317,6 +334,7 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
           other.radiusMedium == radiusMedium &&
           other.radiusSmall == radiusSmall &&
           listEquals(other.panelShadow, panelShadow) &&
+          listEquals(other.cardShadow, cardShadow) &&
           listEquals(other.coverShadow, coverShadow) &&
           other.serifTitles == serifTitles;
 
@@ -325,7 +343,8 @@ class SkinSpec extends ThemeExtension<SkinSpec> {
         skin, brightness, searchStyle, filterStyle, railStyle, bookTileStyle,
         buttonStyle, accent, onAccent, mutedText, hairline, cardColor,
         panelRadius, cardRadius, radiusMedium, radiusSmall,
-        Object.hashAll(panelShadow), Object.hashAll(coverShadow),
+        Object.hashAll(panelShadow), Object.hashAll(cardShadow),
+        Object.hashAll(coverShadow),
         serifTitles,
       ]);
 }

@@ -54,9 +54,9 @@ BoxDecoration _panel(
 void main() {
   test('panel radius and shadow follow the skin tokens', () {
     const expectedRadius = {
-      AppSkin.editorial: 12.0,
-      AppSkin.graphite: 8.0,
-      AppSkin.warm: 20.0,
+      AppSkin.editorial: 16.0,
+      AppSkin.graphite: 16.0,
+      AppSkin.warm: 16.0,
     };
     for (final skin in AppSkin.values) {
       final spec = SkinSpec.of(skin, Brightness.light);

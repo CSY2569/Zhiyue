@@ -43,14 +43,68 @@ void main() {
     expect(SkinColors.of(AppSkin.warm, Brightness.dark).background,
         const Color(0xFF1C1915));
     expect(SkinColors.of(AppSkin.editorial, Brightness.light).accent,
-        const Color(0xFFB23A2E));
+        const Color(0xFF3F6E9E));
+    expect(SkinColors.of(AppSkin.editorial, Brightness.dark).accent,
+        const Color(0xFF8FB6DF));
+    expect(SkinColors.of(AppSkin.graphite, Brightness.light).accent,
+        const Color(0xFF3F6E9E));
     expect(SkinColors.of(AppSkin.graphite, Brightness.dark).accent,
-        const Color(0xFFE0A458));
+        const Color(0xFF8FB6DF));
+    // C keeps the warm palette untouched.
     expect(SkinColors.of(AppSkin.warm, Brightness.light).accent,
         const Color(0xFFC2673F));
-    // Editorial cover shadow is rgba(40,30,15,.12) per spec §3.3.
-    expect(SkinColors.of(AppSkin.editorial, Brightness.light).coverShadow.first.color,
-        const Color(0x1F281E0F));
+  });
+
+  test('all skins share geometry and shadow shape', () {
+    for (final skin in AppSkin.values) {
+      for (final brightness in Brightness.values) {
+        final c = SkinColors.of(skin, brightness);
+        expect(c.radiusSmall, 6,
+            reason: '${skin.name}/${brightness.name} small');
+        expect(c.radiusMedium, 10);
+        expect(c.radiusPanel, 16);
+        expect(c.cardRadius, 12);
+        expect(c.panelShadow, hasLength(1));
+        expect(c.cardShadow, hasLength(1));
+        expect(c.coverShadow, hasLength(1));
+        expect(c.panelShadow.single.offset,
+            Offset(0, brightness == Brightness.light ? 12 : 14));
+        expect(c.panelShadow.single.blurRadius,
+            brightness == Brightness.light ? 30 : 36);
+        expect(c.cardShadow.single.offset, const Offset(0, 6));
+        expect(c.cardShadow.single.blurRadius, 16);
+        expect(c.coverShadow.single.offset, const Offset(0, 4));
+        expect(c.coverShadow.single.blurRadius, 10);
+      }
+    }
+  });
+
+  test('Mist only repaints accent roles; other scheme roles keep their seed',
+      () {
+    const legacySeed = {
+      (AppSkin.editorial, Brightness.light): Color(0xFFB23A2E),
+      (AppSkin.editorial, Brightness.dark): Color(0xFFD2604F),
+      (AppSkin.graphite, Brightness.light): Color(0xFFB8791F),
+      (AppSkin.graphite, Brightness.dark): Color(0xFFE0A458),
+    };
+    for (final skin in AppSkin.values) {
+      for (final brightness in Brightness.values) {
+        final theme = AppTheme.forSkin(skin, brightness,
+            palette: ReadingPalette.paper);
+        final seed = legacySeed[(skin, brightness)] ??
+            SkinColors.of(skin, brightness).accent;
+        final base = ColorScheme.fromSeed(
+          seedColor: seed,
+          brightness: brightness,
+        );
+        expect(theme.colorScheme.primary,
+            SkinColors.of(skin, brightness).accent);
+        expect(theme.colorScheme.onSurfaceVariant, base.onSurfaceVariant,
+            reason: '${skin.name}/${brightness.name} muted');
+        expect(theme.colorScheme.secondaryContainer, base.secondaryContainer);
+        expect(theme.colorScheme.tertiaryContainer, base.tertiaryContainer);
+      }
+    }
   });
 
   test('parseAppSkin round-trips the known names and rejects others', () {
@@ -108,7 +162,7 @@ void main() {
     expect(b.extension<SkinSpec>()!.bookTileStyle, SkinBookTileStyle.flatBordered);
     final c = t(AppSkin.warm, Brightness.light);
     expect(c.colorScheme.primary, const Color(0xFFC2673F));
-    expect(c.extension<SkinSpec>()!.panelRadius, 20);
+    expect(c.extension<SkinSpec>()!.panelRadius, 16);
     // Reading palette is attached independently of the skin/brightness.
     expect(a.extension<ReadingPalette>()!.pageTint, ReadingPalette.paper.pageTint);
   });
@@ -170,9 +224,9 @@ void main() {
   });
 
   test('radiusSmall mirrors the per-skin token in SkinSpec', () {
-    expect(SkinSpec.of(AppSkin.editorial, Brightness.light).radiusSmall, 2);
-    expect(SkinSpec.of(AppSkin.graphite, Brightness.light).radiusSmall, 4);
-    expect(SkinSpec.of(AppSkin.warm, Brightness.dark).radiusSmall, 10);
+    expect(SkinSpec.of(AppSkin.editorial, Brightness.light).radiusSmall, 6);
+    expect(SkinSpec.of(AppSkin.graphite, Brightness.light).radiusSmall, 6);
+    expect(SkinSpec.of(AppSkin.warm, Brightness.dark).radiusSmall, 6);
   });
 
   test('SkinSpec and SkinColors compare by value', () {
@@ -196,11 +250,14 @@ void main() {
         final theme = AppTheme.forSkin(skin, brightness,
             palette: ReadingPalette.paper);
         final accent = SkinColors.of(skin, brightness).accent;
-        expect(theme.hoverColor, accent.withValues(alpha: 0.06),
+        final isLight = brightness == Brightness.light;
+        final hover = isLight ? 0.07 : 0.09;
+        final pressed = isLight ? 0.12 : 0.15;
+        expect(theme.hoverColor, accent.withValues(alpha: hover),
             reason: '${skin.name}/${brightness.name} hover');
-        expect(theme.splashColor, accent.withValues(alpha: 0.12),
+        expect(theme.splashColor, accent.withValues(alpha: pressed),
             reason: '${skin.name}/${brightness.name} splash');
-        expect(theme.highlightColor, accent.withValues(alpha: 0.08),
+        expect(theme.highlightColor, accent.withValues(alpha: pressed),
             reason: '${skin.name}/${brightness.name} highlight');
         expect(theme.focusColor, accent.withValues(alpha: 0.18),
             reason: '${skin.name}/${brightness.name} focus');
