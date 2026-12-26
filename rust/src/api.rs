@@ -204,6 +204,32 @@ pub fn get_setting(key: String) -> Option<String> {
     settings_repo::get_raw(&conn, &key)
 }
 
+/// Result of a strict settings read: either the stored value (or `None` when
+/// the key is absent), or an error message when the read itself failed.
+pub struct GetSettingResult {
+    /// Stored value; `None` when the key is absent.
+    pub value: Option<String>,
+    /// Human-readable error if the read failed; `None` on success.
+    pub error: Option<String>,
+}
+
+/// Read a setting value by key, keeping an absent key distinct from a read
+/// failure. Unlike [get_setting], a SQLite error is reported in `error`
+/// instead of being collapsed into `None`.
+///
+/// # Panics
+/// Panics if called before `init_core()` (programming error).
+pub fn get_setting_strict(key: String) -> GetSettingResult {
+    let conn = db::db();
+    match settings_repo::get_raw_strict(&conn, &key) {
+        Ok(value) => GetSettingResult { value, error: None },
+        Err(e) => GetSettingResult {
+            value: None,
+            error: Some(e.to_string()),
+        },
+    }
+}
+
 /// Write a setting value by key (upsert). Skeleton helper for theme etc.
 /// Returns 1 on success, 0 on failure.
 ///

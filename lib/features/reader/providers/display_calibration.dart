@@ -136,7 +136,7 @@ class SettingsDisplayCalibrationStore implements DisplayCalibrationStore {
   Future<Map<String, double>> loadOverrides() async {
     final String? raw;
     try {
-      raw = await _settings.getSetting(_key);
+      raw = await _settings.getSettingStrict(_key);
     } catch (error) {
       // Unlike the generic loadSetting helper, do not collapse a failed read
       // into "no settings": a later save would replace every other monitor's

@@ -54,6 +54,15 @@ Future<InitResult> initCoreWithDataDir({required String dataDir}) =>
 Future<String?> getSetting({required String key}) =>
     RustLib.instance.api.crateApiGetSetting(key: key);
 
+/// Read a setting value by key, keeping an absent key distinct from a read
+/// failure. Unlike [get_setting], a SQLite error is reported in `error`
+/// instead of being collapsed into `None`.
+///
+/// # Panics
+/// Panics if called before `init_core()` (programming error).
+Future<GetSettingResult> getSettingStrict({required String key}) =>
+    RustLib.instance.api.crateApiGetSettingStrict(key: key);
+
 /// Write a setting value by key (upsert). Skeleton helper for theme etc.
 /// Returns 1 on success, 0 on failure.
 ///
@@ -873,6 +882,29 @@ class ExportResult {
       other is ExportResult &&
           runtimeType == other.runtimeType &&
           content == other.content &&
+          error == other.error;
+}
+
+/// Result of a strict settings read: either the stored value (or `None` when
+/// the key is absent), or an error message when the read itself failed.
+class GetSettingResult {
+  /// Stored value; `None` when the key is absent.
+  final String? value;
+
+  /// Human-readable error if the read failed; `None` on success.
+  final String? error;
+
+  const GetSettingResult({this.value, this.error});
+
+  @override
+  int get hashCode => value.hashCode ^ error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GetSettingResult &&
+          runtimeType == other.runtimeType &&
+          value == other.value &&
           error == other.error;
 }
 

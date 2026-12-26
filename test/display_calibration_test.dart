@@ -396,7 +396,7 @@ void main() {
             '{"version":1,"overrides":{'
             '"a":{"multiplier":1.02},"b":{"multiplier":0.98}}}',
       },
-      readError: StateError('settings read failed'),
+      strictReadError: StateError('settings read failed'),
     );
     final source = FakeMonitorMetricsSource(
       const MonitorMetrics(id: 'a', logicalWidth: 2560, logicalHeight: 1440),
@@ -494,7 +494,7 @@ void main() {
           seed: {
             _storeKey: '{"version":1,"overrides":{"b":{"multiplier":0.98}}}',
           },
-          readError: StateError('settings db unavailable'),
+          strictReadError: StateError('settings db unavailable'),
         );
         final store = SettingsDisplayCalibrationStore(settings);
         await expectLater(
@@ -558,19 +558,20 @@ class _SlowSaveStore extends FakeDisplayCalibrationStore {
 class _ControlledSettings extends FakeSettings {
   _ControlledSettings({
     Map<String, String>? seed,
-    this.readError,
+    this.strictReadError,
     this.writeError,
     this.writeResult = 1,
   }) : super(seed);
 
-  final Object? readError;
+  final Object? strictReadError;
   final Object? writeError;
   final int writeResult;
 
   @override
-  Future<String?> getSetting(String key) async {
-    if (readError != null) throw readError!;
-    return super.getSetting(key);
+  Future<String?> getSettingStrict(String key) async {
+    final error = strictReadError;
+    if (error != null) throw error;
+    return super.getSettingStrict(key);
   }
 
   @override
