@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
 import 'package:rbwa/app.dart';
+import 'package:rbwa/features/reader/providers/display_calibration.dart';
 import 'package:rbwa/platform/current.dart';
 import 'package:rbwa/platform/platform_host.dart';
 import 'package:rbwa/src/rust/frb_generated.dart';
@@ -39,6 +42,16 @@ Future<void> main() async {
   // widget tree) can reach providers.
   final container = ProviderContainer();
   host.attachLifecycle(container);
+
+  // Start resolving the current display's physical calibration without
+  // blocking the first frame. Opening a book awaits the same future, and the
+  // platform reports window/display changes so the value stays current.
+  unawaited(container.read(displayCalibrationProvider.notifier).initialize());
+  host.listenForDisplayChanges(() {
+    unawaited(
+      container.read(displayCalibrationProvider.notifier).refreshIfReady(),
+    );
+  });
 
   runApp(
     UncontrolledProviderScope(
