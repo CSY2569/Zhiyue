@@ -142,19 +142,19 @@ class _DisplayCalibrationPageState
                       OutlinedButton.icon(
                         key: const Key('calibration-narrower'),
                         onPressed: _saving ? null : () => _nudge(1 - _step),
-                        icon: const Icon(LucideIcons.minus, size: 18),
+                        icon: const Icon(LucideIcons.minus, size: 16),
                         label: const Text('调短'),
                       ),
                       OutlinedButton.icon(
                         key: const Key('calibration-wider'),
                         onPressed: _saving ? null : () => _nudge(1 + _step),
-                        icon: const Icon(LucideIcons.plus, size: 18),
+                        icon: const Icon(LucideIcons.plus, size: 16),
                         label: const Text('调长'),
                       ),
                       OutlinedButton.icon(
                         key: const Key('calibration-auto'),
                         onPressed: _saving ? null : _restoreAuto,
-                        icon: const Icon(LucideIcons.rotateCcw, size: 18),
+                        icon: const Icon(LucideIcons.rotateCcw, size: 16),
                         label: const Text('恢复自动'),
                       ),
                     ],
