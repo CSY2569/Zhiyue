@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/features/reader/providers/display_calibration.dart';
 import 'package:rbwa/features/reader/providers/outline_settings.dart';
+import 'package:rbwa/features/settings/widgets/display_calibration_row.dart';
 import 'package:rbwa/features/settings/widgets/settings_draft.dart';
 import 'package:rbwa/features/settings/widgets/settings_widgets.dart';
 
@@ -22,6 +26,18 @@ class _ReaderSectionState extends ConsumerState<ReaderSection> {
   SettingsDraft get _draft => widget.draft;
 
   @override
+  void initState() {
+    super.initState();
+    // Opening the settings page refreshes the current display's automatic
+    // metrics. A default, not-yet-initialized controller is a no-op here, so
+    // settings tests (and startup) never touch the platform channel.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(ref.read(displayCalibrationProvider.notifier).refreshIfReady());
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     return SettingsSection(
       title: '阅读器',
@@ -33,6 +49,7 @@ class _ReaderSectionState extends ConsumerState<ReaderSection> {
           value: ref.watch(outlineExpandAllProvider),
           onChanged: (v) => ref.read(outlineExpandAllProvider.notifier).set(v),
         ),
+        const DisplayCalibrationRow(),
         SettingsControlRow(
           title: 'OCR 识别精度',
           description: '整页扫描本地离线运行，模型已随应用内置',
