@@ -254,19 +254,40 @@ class SettingsTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final singleLine = maxLines == 1;
+    final field = TextField(
+      controller: controller,
+      obscureText: obscure,
+      onChanged: onChanged,
+      minLines: minLines,
+      maxLines: maxLines,
+      decoration: InputDecoration(
+        hintText: hint,
+        isDense: true,
+        contentPadding: singleLine
+            ? const EdgeInsets.symmetric(horizontal: 12, vertical: 0)
+            : const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        constraints:
+            singleLine ? const BoxConstraints.tightFor(height: 36) : null,
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: TextField(
-        controller: controller,
-        obscureText: obscure,
-        onChanged: onChanged,
-        minLines: minLines,
-        maxLines: maxLines,
-        decoration: InputDecoration(
-          labelText: label,
-          hintText: hint,
-          isDense: true,
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 6),
+          field,
+        ],
       ),
     );
   }

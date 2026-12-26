@@ -87,28 +87,50 @@ class _TextInputDialogState extends State<_TextInputDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final singleLine = widget.maxLines == 1;
+    final field = TextField(
+      controller: _controller,
+      autofocus: widget.autofocus,
+      keyboardType: widget.keyboardType,
+      minLines: widget.minLines,
+      maxLines: widget.maxLines,
+      style: theme.textTheme.bodyMedium,
+      decoration: InputDecoration(
+        hintText: widget.hint,
+        isDense: true,
+        // Field chrome (box + fill + focus halo) comes from the active theme.
+        contentPadding: singleLine
+            ? const EdgeInsets.symmetric(horizontal: 12, vertical: 0)
+            : const EdgeInsets.symmetric(
+                horizontal: Golden.s13,
+                vertical: Golden.s13,
+              ),
+        constraints:
+            singleLine ? const BoxConstraints.tightFor(height: 36) : null,
+      ),
+      onSubmitted: (_) => _submit(),
+    );
     return AppDialog(
       title: widget.title,
       width: 460,
-      body: TextField(
-        controller: _controller,
-        autofocus: widget.autofocus,
-        keyboardType: widget.keyboardType,
-        minLines: widget.minLines,
-        maxLines: widget.maxLines,
-        style: Theme.of(context).textTheme.bodyMedium,
-        decoration: InputDecoration(
-          labelText: widget.label,
-          hintText: widget.hint,
-          isDense: true,
-          // Field chrome (underline / box / pill) comes from the active theme.
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: Golden.s13,
-            vertical: Golden.s13,
-          ),
-        ),
-        onSubmitted: (_) => _submit(),
-      ),
+      body: widget.label == null
+          ? field
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.label!,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                field,
+              ],
+            ),
       actions: [
         AppDialogAction(
           label: widget.cancelLabel,

@@ -148,12 +148,12 @@ void main() {
                   .first,
             )
             .borderRadius;
-        // Rings mirror the button shape: graphite's solidRounded buttons use
-        // the medium token, the pill buttons and sheet rows are capsules.
+        // Rings mirror the button shape: text actions use the medium token;
+        // the pill primary buttons and sheet rows are capsules on every skin.
         expect(ringRadius(find.widgetWithText(TextButton, '取消')), rounded);
         expect(
           ringRadius(find.widgetWithText(FilledButton, '确定')),
-          skin == AppSkin.graphite ? rounded : pill,
+          pill,
         );
         expect(ringRadius(find.text('小说')), pill);
 

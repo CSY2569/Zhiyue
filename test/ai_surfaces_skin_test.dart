@@ -194,11 +194,12 @@ void main() {
         final field = tester.widget<TextField>(find.byType(TextField));
         expect(field.decoration?.border, isNull);
         final border = theme.inputDecorationTheme.border;
-        if (skin == AppSkin.editorial) {
-          expect(border, isA<UnderlineInputBorder>());
-        } else {
-          expect(border, isA<OutlineInputBorder>());
-        }
+        expect(border, isA<OutlineInputBorder>());
+        expect(theme.inputDecorationTheme.filled, isTrue);
+        expect(
+          tester.getSize(find.byType(AiComposerField)).height,
+          greaterThanOrEqualTo(38),
+        );
         expect(tester.takeException(), isNull);
       });
     }

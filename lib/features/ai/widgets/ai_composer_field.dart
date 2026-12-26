@@ -68,6 +68,9 @@ class _AiComposerFieldState extends State<AiComposerField> {
         decoration: InputDecoration(
           hintText: widget.hint,
           isDense: true,
+          // Theme owns the field chrome; the composer keeps a 38px minimum so
+          // one line is comfortable while Shift+Enter can still grow it.
+          constraints: const BoxConstraints(minHeight: 38),
           suffixIcon: widget.showSendButton
               ? IconButton(
                   icon: const Icon(LucideIcons.send, size: 20),

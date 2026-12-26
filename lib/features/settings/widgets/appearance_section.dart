@@ -29,7 +29,7 @@ class AppearanceSection extends ConsumerWidget {
       children: [
         SettingsControlRow(
           title: '皮肤',
-          description: '界面皮肤（配色、字体与组件风格）；阅读页配色在下方单独设置',
+          description: '界面皮肤（配色与字体）；结构与圆角三套皮肤共用；阅读页配色在下方单独设置',
           child: SegmentedButton<AppSkin>(
             segments: const [
               ButtonSegment(

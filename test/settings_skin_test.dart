@@ -172,12 +172,9 @@ void main() {
           expect(field.decoration?.border, isNull);
 
           final theme = Theme.of(tester.element(find.byType(TextField)));
-          final border = theme.inputDecorationTheme.border;
-          if (skin == AppSkin.editorial) {
-            expect(border, isA<UnderlineInputBorder>());
-          } else {
-            expect(border, isA<OutlineInputBorder>());
-          }
+          final inputTheme = theme.inputDecorationTheme;
+          expect(inputTheme.border, isA<OutlineInputBorder>());
+          expect(inputTheme.filled, isTrue);
           expect(tester.takeException(), isNull);
         });
       });

@@ -1,8 +1,19 @@
 import 'package:flutter/material.dart';
 
 import 'package:rbwa/core/theme/app_skin.dart';
+import 'package:rbwa/core/theme/halo_input_border.dart';
 import 'package:rbwa/core/theme/layout_metrics.dart';
 import 'package:rbwa/core/theme/reading_theme.dart';
+
+/// The 3px translucent focus halo painted around a focused input. A and B use
+/// the shared Mist tints; warm keeps its own accent.
+Color focusHalo(AppSkin skin, Brightness b, Color accent) {
+  if (skin == AppSkin.warm) return accent.withValues(alpha: 0.28);
+  return (b == Brightness.light
+          ? const Color(0xFF93B4D4)
+          : const Color(0xFF8FB6DF))
+      .withValues(alpha: 0.28);
+}
 
 /// Application theme definitions (FEATURES 8.2 / 8.11).
 ///
@@ -100,6 +111,15 @@ class AppTheme {
     final radiusPanel = BorderRadius.circular(t.radiusPanel);
     final hoverAlpha = brightness == Brightness.light ? 0.07 : 0.09;
     final pressedAlpha = brightness == Brightness.light ? 0.12 : 0.15;
+    final inputRadius = radiusMedium;
+    final idleBorder = OutlineInputBorder(
+      borderRadius: inputRadius,
+      borderSide: BorderSide(color: t.hairline),
+    );
+    final errorBorder = OutlineInputBorder(
+      borderRadius: inputRadius,
+      borderSide: BorderSide(color: t.error),
+    );
 
     return ThemeData(
       useMaterial3: true,
@@ -163,12 +183,8 @@ class AppTheme {
         textStyle: TextStyle(color: t.background, fontSize: 12),
       ),
       chipTheme: ChipThemeData(
-        shape: skin == AppSkin.warm
-            ? const StadiumBorder()
-            : RoundedRectangleBorder(borderRadius: radiusSmall),
-        side: skin == AppSkin.graphite
-            ? BorderSide(color: t.hairline)
-            : BorderSide.none,
+        shape: RoundedRectangleBorder(borderRadius: radiusSmall),
+        side: BorderSide(color: t.hairline),
         backgroundColor: t.card,
         selectedColor: t.accentContainer,
         labelStyle: TextStyle(color: t.text, fontSize: 13),
@@ -179,9 +195,7 @@ class AppTheme {
           style: FilledButton.styleFrom(
         backgroundColor: t.accent,
         foregroundColor: t.onAccent,
-        shape: skin == AppSkin.graphite
-            ? RoundedRectangleBorder(borderRadius: radiusMedium)
-            : const StadiumBorder(),
+        shape: const StadiumBorder(),
       )),
       outlinedButtonTheme: OutlinedButtonThemeData(
           style: OutlinedButton.styleFrom(
@@ -196,24 +210,24 @@ class AppTheme {
       )),
       inputDecorationTheme: InputDecorationTheme(
         isDense: true,
-        filled: skin == AppSkin.warm,
-        fillColor: skin == AppSkin.warm ? t.card : null,
+        filled: true,
+        fillColor: t.card,
         hintStyle: TextStyle(color: t.muted, fontSize: 13),
-        border: skin == AppSkin.editorial
-            ? const UnderlineInputBorder(borderSide: BorderSide.none)
-            : OutlineInputBorder(
-                borderRadius: radiusMedium,
-                borderSide: BorderSide(color: t.hairline)),
-        enabledBorder: skin == AppSkin.editorial
-            ? UnderlineInputBorder(borderSide: BorderSide(color: t.hairline))
-            : OutlineInputBorder(
-                borderRadius: radiusMedium,
-                borderSide: BorderSide(color: t.hairline)),
-        focusedBorder: skin == AppSkin.editorial
-            ? UnderlineInputBorder(borderSide: BorderSide(color: t.accent))
-            : OutlineInputBorder(
-                borderRadius: radiusMedium,
-                borderSide: BorderSide(color: t.accent)),
+        labelStyle: TextStyle(color: t.muted),
+        floatingLabelStyle: TextStyle(color: t.accent),
+        border: idleBorder,
+        enabledBorder: idleBorder,
+        focusedBorder: HaloOutlineInputBorder(
+          borderRadius: inputRadius,
+          borderSide: BorderSide(color: t.accent),
+          haloColor: focusHalo(skin, brightness, t.accent),
+        ),
+        errorBorder: errorBorder,
+        focusedErrorBorder: errorBorder,
+        prefixIconConstraints:
+            const BoxConstraints(minWidth: 40, minHeight: 32),
+        suffixIconConstraints:
+            const BoxConstraints(minWidth: 40, minHeight: 32),
       ),
       sliderTheme: SliderThemeData(
         activeTrackColor: t.accent,
@@ -223,10 +237,32 @@ class AppTheme {
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
           style: ButtonStyle(
+        visualDensity: const VisualDensity(vertical: -1),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        minimumSize: const WidgetStatePropertyAll(Size(0, 36)),
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 14),
+        ),
         shape: WidgetStatePropertyAll(
-          skin == AppSkin.graphite
-              ? RoundedRectangleBorder(borderRadius: radiusMedium)
-              : const StadiumBorder(),
+          RoundedRectangleBorder(borderRadius: radiusMedium),
+        ),
+        side: WidgetStatePropertyAll(BorderSide(color: t.hairline)),
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? t.accentContainer
+              : t.card,
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? t.onAccentContainer
+              : t.muted,
+        ),
+        overlayColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.pressed)
+              ? t.accent.withValues(alpha: pressedAlpha)
+              : states.contains(WidgetState.hovered)
+                  ? t.accent.withValues(alpha: hoverAlpha)
+                  : null,
         ),
       )),
       extensions: [spec, palette],

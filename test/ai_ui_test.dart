@@ -43,6 +43,16 @@ Future<void> tapSaveAiConfig(WidgetTester tester) async {
   await tester.tap(finder);
 }
 
+/// Finds the [TextField] that sits beneath a form label. Shared inputs now
+/// render the label above the field instead of as a floating `labelText`
+/// inside the decoration, so `widgetWithText(TextField, label)` no longer
+/// matches; the label and field remain siblings under one [Column].
+Finder fieldWithLabel(String label) => find.descendant(
+      of: find
+          .ancestor(of: find.text(label), matching: find.byType(Column))
+          .first,
+      matching: find.byType(TextField),
+    );
 
 void main() {
   testWidgets('settings page loads and saves AI config (6.1)', (tester) async {
@@ -145,13 +155,13 @@ void main() {
 
     // Edit the text and save: the override persists with the config.
     await tester.scrollUntilVisible(
-      find.widgetWithText(TextField, '模板提示词（可修改，保存后生效）'),
+      fieldWithLabel('模板提示词（可修改，保存后生效）'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pump();
     await tester.enterText(
-        find.widgetWithText(TextField, '模板提示词（可修改，保存后生效）'),
+        fieldWithLabel('模板提示词（可修改，保存后生效）'),
         '我修改过的学术提示词');
     await tester.scrollUntilVisible(
       find.text('保存 AI 配置'),
@@ -196,7 +206,7 @@ void main() {
     await tester.tap(find.text('+'));
     await tester.pumpAndSettle();
     await tester.enterText(
-        find.widgetWithText(TextField, '自定义提示词（作为角色设定，动作指令自动保留）'),
+        fieldWithLabel('自定义提示词（作为角色设定，动作指令自动保留）'),
         '你是一位诗人');
     await tester.pump();
 
@@ -234,9 +244,9 @@ void main() {
 
     // Name + text + save as a template.
     await tester.enterText(
-        find.widgetWithText(TextField, '模板名称（保存后用于选择）'), '诗人');
+        fieldWithLabel('模板名称（保存后用于选择）'), '诗人');
     await tester.enterText(
-        find.widgetWithText(TextField, '自定义提示词（作为角色设定，动作指令自动保留）'),
+        fieldWithLabel('自定义提示词（作为角色设定，动作指令自动保留）'),
         '你是一位诗人');
     await tester.tap(find.text('保存为模板'));
     await tester.pumpAndSettle();
@@ -246,7 +256,7 @@ void main() {
     await tester.tap(find.widgetWithText(ChoiceChip, '诗人'));
     await tester.pumpAndSettle();
     expect(
-      find.widgetWithText(TextField, '自定义提示词（作为角色设定，动作指令自动保留）'),
+      fieldWithLabel('自定义提示词（作为角色设定，动作指令自动保留）'),
       findsOneWidget,
     );
 
@@ -318,7 +328,7 @@ void main() {
     // Add a custom language: it appears as a chip and becomes the selection.
     await tester.tap(find.widgetWithText(ActionChip, '添加语言'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, '语言名称'), '日文');
+    await tester.enterText(fieldWithLabel('语言名称'), '日文');
     await tester.tap(find.text('添加'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(ChoiceChip, '日文'), findsOneWidget);
@@ -468,11 +478,11 @@ void main() {
     expect(find.text('Embedding API Key'), findsOneWidget);
 
     await tester.enterText(
-        find.widgetWithText(TextField, 'Embedding 模型 ID'), 'text-embedding-3-small');
+        fieldWithLabel('Embedding 模型 ID'), 'text-embedding-3-small');
     await tester.enterText(
-        find.widgetWithText(TextField, '向量数据库 URL'), 'http://localhost:6333');
+        fieldWithLabel('向量数据库 URL'), 'http://localhost:6333');
     await tester.enterText(
-        find.widgetWithText(TextField, '集合名称'), 'zhiyue');
+        fieldWithLabel('集合名称'), 'zhiyue');
 
     await tester.scrollUntilVisible(
       find.text('保存 AI 配置'),
@@ -507,7 +517,7 @@ void main() {
 
     // The default config selects "general"; its prompt must be pre-filled.
     final field = tester.widget<TextField>(
-      find.widgetWithText(TextField, '模板提示词（可修改，保存后生效）'),
+      fieldWithLabel('模板提示词（可修改，保存后生效）'),
     );
     expect(field.controller!.text, '默认通用文本');
     expect(tester.takeException(), isNull);
@@ -561,7 +571,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final field = tester.widget<TextField>(
-      find.widgetWithText(TextField, '模板提示词（可修改，保存后生效）'),
+      fieldWithLabel('模板提示词（可修改，保存后生效）'),
     );
     // The user's override wins; the custom prompt must NOT leak in here.
     expect(field.controller!.text, '我改过的学术提示');

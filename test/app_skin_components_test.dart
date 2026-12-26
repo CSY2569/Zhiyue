@@ -312,20 +312,15 @@ void main() {
         }
 
         // The search field no longer hardcodes its own border/fill: the
-        // theme's InputDecorationTheme decides the look.
+        // theme's InputDecorationTheme decides the look, and every skin now
+        // shares the same boxed, card-filled input chrome.
         final field = tester.widget<TextField>(find.byType(TextField));
         expect(field.decoration?.border, isNull);
         expect(field.decoration?.filled, isNull);
         final decorator =
             tester.widget<InputDecorator>(find.byType(InputDecorator));
-        if (spec.searchStyle == SkinSearchStyle.underline) {
-          expect(decorator.decoration.border, isA<UnderlineInputBorder>());
-        } else {
-          expect(decorator.decoration.border, isA<OutlineInputBorder>());
-        }
-        if (spec.searchStyle == SkinSearchStyle.pill) {
-          expect(decorator.decoration.filled, isTrue);
-        }
+        expect(decorator.decoration.border, isA<OutlineInputBorder>());
+        expect(decorator.decoration.filled, isTrue);
         expect(tester.takeException(), isNull);
       });
     }

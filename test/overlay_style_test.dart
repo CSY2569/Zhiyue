@@ -138,16 +138,15 @@ void main() {
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(field.decoration?.border, isNull);
       expect(field.decoration?.filled, isNull);
-      expect(field.decoration?.labelText, '名称');
+      expect(field.decoration?.labelText, isNull);
+      expect(find.text('名称'), findsOneWidget);
       expect(field.decoration?.hintText, '输入名称');
+      // The single-line label sits above a 36 high field.
+      expect(tester.getSize(find.byType(TextField)).height, 36);
 
       final inputTheme = theme.inputDecorationTheme;
-      if (skin == AppSkin.editorial) {
-        expect(inputTheme.border, isA<UnderlineInputBorder>());
-      } else {
-        expect(inputTheme.border, isA<OutlineInputBorder>());
-      }
-      expect(inputTheme.filled, skin == AppSkin.warm);
+      expect(inputTheme.border, isA<OutlineInputBorder>());
+      expect(inputTheme.filled, isTrue);
 
       // The primary action shape comes from the filled-button theme too.
       expect(
