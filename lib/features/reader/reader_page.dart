@@ -30,6 +30,7 @@ import 'package:rbwa/features/reader/providers/panel_layout.dart';
 import 'package:rbwa/features/reader/providers/reader_tap_provider.dart';
 import 'package:rbwa/features/reader/providers/thumbnail_cache.dart';
 import 'package:rbwa/features/reader/providers/viewer_provider.dart';
+import 'package:rbwa/features/reader/zoom_levels.dart';
 import 'package:rbwa/features/reader/widgets/overlay_panel.dart';
 import 'package:rbwa/features/reader/widgets/pdf_page_scroll.dart';
 import 'package:rbwa/features/reader/widgets/reader_dock_panel.dart';
@@ -706,7 +707,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
     final viewer = ref.read(viewerProvider);
     ref
         .read(viewerProvider.notifier)
-        .setZoom(viewer.zoom > 1.6 ? 1.2 : 2.0);
+        .setZoom(doubleTapReaderZoom(viewer.zoom));
   }
 
 

@@ -90,6 +90,14 @@ class ReaderRepository {
   Future<ReadingProgress?> getProgress(int bookId) =>
       rust.getProgress(bookId: bookId);
 
+  /// Restore saved progress for the current display scale, converting a
+  /// legacy zoom value once. The reader must never use getProgress for zoom.
+  Future<rust.RestoreProgressResult> restoreProgress(
+    int bookId,
+    double scaleFactor,
+  ) =>
+      rust.restoreProgress(bookId: bookId, scaleFactor: scaleFactor);
+
   /// Save the reading position (upsert).
   Future<int> saveProgress(int bookId, int page, double zoom, String viewMode) =>
       rust.saveProgress(

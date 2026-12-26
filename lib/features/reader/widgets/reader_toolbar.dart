@@ -118,7 +118,7 @@ class ReaderToolbar extends ConsumerWidget implements PreferredSizeWidget {
                       ),
                       IconButton(
                         icon: const Icon(LucideIcons.rotateCcw, size: 20),
-                        tooltip: '恢复缩放',
+                        tooltip: '恢复到 100%（实际大小）',
                         onPressed: notifier.resetZoom,
                       ),
                       const VDivider(),

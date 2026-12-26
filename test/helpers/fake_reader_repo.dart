@@ -37,6 +37,13 @@ class FakeReaderRepository extends ReaderRepository {
   /// Paths passed to [openBook], in call order.
   final opened = <String>[];
 
+  /// Override for the result of [restoreProgress]; by default it returns
+  /// [progress] with no error.
+  rust.RestoreProgressResult? restoreResult;
+
+  /// Calls made to [restoreProgress], in call order.
+  final restoreCalls = <({int bookId, double scaleFactor})>[];
+
   /// Number of [renderThumbnail] calls (cache-hit assertions).
   int thumbnailCalls = 0;
 
@@ -55,6 +62,16 @@ class FakeReaderRepository extends ReaderRepository {
 
   @override
   Future<ReadingProgress?> getProgress(int bookId) async => progress;
+
+  @override
+  Future<rust.RestoreProgressResult> restoreProgress(
+    int bookId,
+    double scaleFactor,
+  ) async {
+    restoreCalls.add((bookId: bookId, scaleFactor: scaleFactor));
+    return restoreResult ??
+        rust.RestoreProgressResult(progress: progress, error: null);
+  }
 
   @override
   Future<rust.PageRenderResult> renderPage(

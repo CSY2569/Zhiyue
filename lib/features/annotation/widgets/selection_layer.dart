@@ -15,8 +15,9 @@ import 'package:rbwa/features/bilingual/providers/translated_char_box_cache.dart
 import 'package:rbwa/features/annotation/selection_geometry.dart';
 import 'package:rbwa/features/reader/providers/ocr_helpers.dart';
 import 'package:rbwa/features/reader/providers/reader_tap_provider.dart';
-import 'package:rbwa/features/reader/providers/viewer_provider.dart';
 import 'package:rbwa/features/reader/providers/scan_provider.dart';
+import 'package:rbwa/features/reader/providers/viewer_provider.dart';
+import 'package:rbwa/features/reader/zoom_levels.dart';
 import 'package:rbwa/src/rust/models/annotation.dart';
 import 'package:rbwa/src/rust/ocr.dart' show OcrLine;
 import 'package:rbwa/src/rust/pdf/types.dart' show CharBox;
@@ -659,7 +660,7 @@ class _SelectionLayerState extends ConsumerState<SelectionLayer> {
     }
     // Blank area: same zoom toggle as the reader's double tap.
     final viewer = ref.read(viewerProvider);
-    ref.read(viewerProvider.notifier).setZoom(viewer.zoom > 1.6 ? 1.2 : 2.0);
+    ref.read(viewerProvider.notifier).setZoom(doubleTapReaderZoom(viewer.zoom));
   }
 }
 

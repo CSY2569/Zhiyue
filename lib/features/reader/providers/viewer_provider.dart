@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rbwa/core/haptics.dart';
 import 'package:rbwa/data/repositories/library_repository.dart';
 import 'package:rbwa/data/repositories/reader_repository.dart';
+import 'package:rbwa/features/reader/providers/display_calibration.dart';
+import 'package:rbwa/features/reader/zoom_levels.dart';
 import 'package:rbwa/src/rust/models/book.dart';
 import 'package:rbwa/src/rust/models/progress.dart';
 
@@ -17,7 +19,7 @@ class ViewerState {
   final Book? book;
   final int pageCount;
   final int currentPage; // 1-indexed for display; 0-indexed internally
-  final double zoom; // 0.3–4.0, default 1.2
+  final double zoom; // 0.1–4.0, default 1.0 (100% = actual printed size)
   final ViewMode mode;
   final bool loading;
   final String? error;
@@ -27,7 +29,7 @@ class ViewerState {
     this.book,
     this.pageCount = 0,
     this.currentPage = 1,
-    this.zoom = 1.2,
+    this.zoom = kDefaultReaderZoom,
     this.mode = ViewMode.single,
     this.loading = true,
     this.error,
@@ -110,8 +112,28 @@ class ViewerNotifier extends StateNotifier<ViewerState> {
       }
       final pageCount = result.pageCount;
 
-      // Restore saved progress (a search jump wins over it).
-      final progress = await _readerRepo.getProgress(bookId);
+      // Restore saved progress for the current display calibration. The
+      // repository converts a legacy zoom once and never exposes the raw
+      // stored value to the reader; a conversion error must abort the open
+      // instead of showing a wrong zoom.
+      final calibration = _ref.read(displayCalibrationProvider.notifier);
+      await calibration.prepareForReader();
+      if (seq != _openSeq) return;
+      final restored = await _readerRepo.restoreProgress(
+        bookId,
+        _ref.read(displayCalibrationProvider).k,
+      );
+      if (seq != _openSeq) return;
+      if (restored.error != null) {
+        state = ViewerState(
+          book: book,
+          pageCount: pageCount,
+          loading: false,
+          error: '恢复阅读进度失败：${restored.error}',
+        );
+        return;
+      }
+      final progress = restored.progress;
       if (seq != _openSeq) return;
       final requested = jumpPage ?? progress?.page ?? 1;
       state = ViewerState(
@@ -122,7 +144,7 @@ class ViewerNotifier extends StateNotifier<ViewerState> {
         currentPage: pageCount > 0
             ? requested.clamp(1, pageCount)
             : 1,
-        zoom: progress?.zoom ?? 1.2,
+        zoom: progress?.zoom ?? kDefaultReaderZoom,
         mode: progress?.viewMode ?? ViewMode.single,
         loading: false,
       );
@@ -140,14 +162,14 @@ class ViewerNotifier extends StateNotifier<ViewerState> {
   }
 
   void setZoom(double z) {
-    final clamped = z.clamp(0.3, 4.0);
+    final clamped = z.clamp(kMinReaderZoom, kMaxReaderZoom);
     state = state.copyWith(zoom: clamped);
     _scheduleSave();
   }
 
-  void zoomIn() => setZoom(state.zoom + 0.1);
-  void zoomOut() => setZoom(state.zoom - 0.1);
-  void resetZoom() => setZoom(1.2);
+  void zoomIn() => setZoom(state.zoom + kReaderZoomStep);
+  void zoomOut() => setZoom(state.zoom - kReaderZoomStep);
+  void resetZoom() => setZoom(kDefaultReaderZoom);
 
   void setPage(int page) {
     // clamp(1, 0) throws for a 0-page document (lower > upper).

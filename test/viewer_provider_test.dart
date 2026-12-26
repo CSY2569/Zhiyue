@@ -6,9 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rbwa/data/repositories/library_repository.dart';
 import 'package:rbwa/data/repositories/reader_repository.dart';
 import 'package:rbwa/features/reader/providers/viewer_provider.dart';
+import 'package:rbwa/features/reader/zoom_levels.dart';
 import 'package:rbwa/src/rust/api.dart' as rust;
 import 'package:rbwa/src/rust/models/book.dart';
+import 'package:rbwa/src/rust/models/progress.dart';
 
+import 'helpers/display_calibration.dart';
 import 'helpers/fake_library_repo.dart';
 import 'helpers/fake_reader_repo.dart';
 
@@ -41,6 +44,7 @@ void main() {
       readerRepositoryProvider.overrideWithValue(reader),
       libraryRepositoryProvider
           .overrideWithValue(FakeLibraryRepository(book: _book(BookType.image))),
+      seededDisplayCalibration(k: 1.0),
     ]);
     addTearDown(container.dispose);
 
@@ -62,6 +66,7 @@ void main() {
       readerRepositoryProvider.overrideWithValue(reader),
       libraryRepositoryProvider
           .overrideWithValue(FakeLibraryRepository(book: _book(BookType.pdf))),
+      seededDisplayCalibration(k: 1.0),
     ]);
     addTearDown(container.dispose);
 
@@ -82,6 +87,7 @@ void main() {
       readerRepositoryProvider.overrideWithValue(reader),
       libraryRepositoryProvider
           .overrideWithValue(FakeLibraryRepository(book: _book(BookType.pdf))),
+      seededDisplayCalibration(k: 1.0),
     ]);
     addTearDown(container.dispose);
 
@@ -104,6 +110,7 @@ void main() {
     final container = ProviderContainer(overrides: [
       readerRepositoryProvider.overrideWithValue(slow),
       libraryRepositoryProvider.overrideWithValue(_PerIdLibrary()),
+      seededDisplayCalibration(k: 1.0),
     ]);
     addTearDown(container.dispose);
 
@@ -118,6 +125,112 @@ void main() {
     expect(state.book?.id, 2);
     expect(state.pageCount, slow.pageCountFor(2));
     expect(state.error, isNull);
+  });
+
+  test('new books default to 100% and reset returns to 100%', () {
+    final container = ProviderContainer(
+      overrides: [seededDisplayCalibration()],
+    );
+    addTearDown(container.dispose);
+    final n = container.read(viewerProvider.notifier);
+    expect(const ViewerState().zoom, 1.0);
+    n.setZoom(2.4);
+    n.resetZoom();
+    expect(container.read(viewerProvider).zoom, 1.0);
+  });
+
+  test('zoom is clamped to 10%–400%', () {
+    final container = ProviderContainer(
+      overrides: [seededDisplayCalibration()],
+    );
+    addTearDown(container.dispose);
+    final n = container.read(viewerProvider.notifier);
+    n.setZoom(0.01);
+    expect(container.read(viewerProvider).zoom, 0.1);
+    n.setZoom(99);
+    expect(container.read(viewerProvider).zoom, 4.0);
+  });
+
+  test('openBook passes the current effective K to restoreProgress', () async {
+    final reader = _reader();
+    final container = ProviderContainer(overrides: [
+      readerRepositoryProvider.overrideWithValue(reader),
+      libraryRepositoryProvider
+          .overrideWithValue(FakeLibraryRepository(book: _book(BookType.pdf))),
+      seededDisplayCalibration(k: 1.5),
+    ]);
+    addTearDown(container.dispose);
+    await container.read(viewerProvider.notifier).openBook(1);
+    expect(reader.restoreCalls.single.scaleFactor, closeTo(1.5, 1e-9));
+  });
+
+  test('a progress restore error aborts opening', () async {
+    final reader = _reader()
+      ..restoreResult = const rust.RestoreProgressResult(
+        progress: null,
+        error: 'boom',
+      );
+    final container = ProviderContainer(overrides: [
+      readerRepositoryProvider.overrideWithValue(reader),
+      libraryRepositoryProvider
+          .overrideWithValue(FakeLibraryRepository(book: _book(BookType.pdf))),
+      seededDisplayCalibration(k: 1.5),
+    ]);
+    addTearDown(container.dispose);
+    await container.read(viewerProvider.notifier).openBook(1);
+    expect(container.read(viewerProvider).error, contains('恢复阅读进度失败'));
+  });
+
+  test('restored progress uses the converted zoom', () async {
+    final reader = FakeReaderRepository(
+      openBookResult: const rust.OpenBookResult(
+        pageCount: 3,
+        hasOutline: false,
+        error: null,
+      ),
+    )
+      ..restoreResult = rust.RestoreProgressResult(
+        progress: ReadingProgress(
+          bookId: 1,
+          page: 2,
+          zoom: 1.75,
+          viewMode: ViewMode.doublePage,
+          updatedAt: 'now',
+        ),
+        error: null,
+      );
+    final container = ProviderContainer(overrides: [
+      readerRepositoryProvider.overrideWithValue(reader),
+      libraryRepositoryProvider
+          .overrideWithValue(FakeLibraryRepository(book: _book(BookType.pdf))),
+      seededDisplayCalibration(k: 1.5),
+    ]);
+    addTearDown(container.dispose);
+    await container.read(viewerProvider.notifier).openBook(1);
+    final state = container.read(viewerProvider);
+    expect(state.currentPage, 2);
+    expect(state.zoom, 1.75);
+    expect(state.mode, ViewMode.doublePage);
+  });
+
+  test('no saved progress opens at 100%', () async {
+    final reader = _reader();
+    final container = ProviderContainer(overrides: [
+      readerRepositoryProvider.overrideWithValue(reader),
+      libraryRepositoryProvider
+          .overrideWithValue(FakeLibraryRepository(book: _book(BookType.pdf))),
+      seededDisplayCalibration(k: 1.5),
+    ]);
+    addTearDown(container.dispose);
+    await container.read(viewerProvider.notifier).openBook(1);
+    expect(container.read(viewerProvider).zoom, 1.0);
+  });
+
+  test('double-tap zoom toggles 100% and 200%', () {
+    expect(doubleTapReaderZoom(1.0), 2.0);
+    expect(doubleTapReaderZoom(1.5), 2.0);
+    expect(doubleTapReaderZoom(1.6), 1.0);
+    expect(doubleTapReaderZoom(4.0), 1.0);
   });
 }
 
