@@ -53,6 +53,13 @@ void main() {
       expect(BitmapCache.quantizeZoom(4.6, maxZoom: 6.0), 5.0);
       expect(BitmapCache.quantizeZoom(9.0, maxZoom: 6.0), 6.0);
     });
+
+    test('a sub-0.5 maxZoom still returns the 0.5 floor without throwing', () {
+      // readerMaxRenderScaleProvider is 4.0 * k; a tiny calibration can put it
+      // below the 0.5 floor. Clamping must not throw ArgumentError.
+      expect(BitmapCache.quantizeZoom(1.0, maxZoom: 0.1), 0.5);
+      expect(BitmapCache.quantizeZoom(0.1, maxZoom: 0.25), 0.5);
+    });
   });
 
   test('a DPR change does not reuse one page/zoom-tier bitmap', () async {
@@ -73,6 +80,23 @@ void main() {
     // The same DPR still reuses its own entry.
     await cache.getOrFetch(bookId: 1, page: 0, zoom: 1.0, dpiScale: 2.0);
     expect(repo.renderCalls, 2);
+  });
+
+  test('getOrFetch still renders when maxZoom is below the 0.5 floor', () async {
+    final repo = _CountingRepo();
+    final cache = BitmapCache(repo);
+
+    final image = await cache.getOrFetch(
+      bookId: 1,
+      page: 0,
+      zoom: 1.0,
+      dpiScale: 1.0,
+      maxZoom: 0.1,
+    );
+
+    expect(image, isNotNull);
+    expect(repo.renderCalls, 1);
+    expect(cache.length, 1);
   });
 
   group('adaptive render DPI', () {

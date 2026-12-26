@@ -97,7 +97,11 @@ class BitmapCache {
   /// a no-op for the common case).
   static double quantizeZoom(double zoom, {double maxZoom = 4.0}) {
     final q = (zoom * 2).ceil() / 2;
-    return q.clamp(_minZoom, maxZoom);
+    // A calibration can produce a max below the 0.5 floor (e.g. lppi ~ 6 gives
+    // 4.0 * k < 0.5). `clamp` throws when lowerLimit > upperLimit, so keep the
+    // upper bound at least the floor and stay on the lowest tier instead.
+    final upper = maxZoom < _minZoom ? _minZoom : maxZoom;
+    return q.clamp(_minZoom, upper);
   }
 
   /// Returns the cached image for the page, or renders + caches it.
