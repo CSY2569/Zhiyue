@@ -56,9 +56,43 @@ void main() {
   });
 
   test('all skins share geometry and shadow shape', () {
+    const expectedShadowColors = {
+      (AppSkin.editorial, Brightness.light): (
+        panel: Color(0x14000000),
+        card: Color(0x11000000),
+        cover: Color(0x1F281E0F),
+      ),
+      (AppSkin.editorial, Brightness.dark): (
+        panel: Color(0x33000000),
+        card: Color(0x33000000),
+        cover: Color(0x66000000),
+      ),
+      (AppSkin.graphite, Brightness.light): (
+        panel: Color(0x14000000),
+        card: Color(0x12000000),
+        cover: Color(0x14000000),
+      ),
+      (AppSkin.graphite, Brightness.dark): (
+        panel: Color(0x40000000),
+        card: Color(0x33000000),
+        cover: Color(0x33000000),
+      ),
+      (AppSkin.warm, Brightness.light): (
+        panel: Color(0x1A3C2814),
+        card: Color(0x1A3C2814),
+        cover: Color(0x1A3C2814),
+      ),
+      (AppSkin.warm, Brightness.dark): (
+        panel: Color(0x40000000),
+        card: Color(0x33000000),
+        cover: Color(0x52000000),
+      ),
+    };
     for (final skin in AppSkin.values) {
       for (final brightness in Brightness.values) {
         final c = SkinColors.of(skin, brightness);
+        final expected = expectedShadowColors[(skin, brightness)]!;
+        final label = '${skin.name}/${brightness.name}';
         expect(c.radiusSmall, 6,
             reason: '${skin.name}/${brightness.name} small');
         expect(c.radiusMedium, 10);
@@ -75,6 +109,12 @@ void main() {
         expect(c.cardShadow.single.blurRadius, 16);
         expect(c.coverShadow.single.offset, const Offset(0, 4));
         expect(c.coverShadow.single.blurRadius, 10);
+        expect(c.panelShadow.single.color, expected.panel,
+            reason: '$label panel shadow color');
+        expect(c.cardShadow.single.color, expected.card,
+            reason: '$label card shadow color');
+        expect(c.coverShadow.single.color, expected.cover,
+            reason: '$label cover shadow color');
       }
     }
   });
