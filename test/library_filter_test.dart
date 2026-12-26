@@ -156,11 +156,11 @@ void main() {
     expect(find.text('我的收藏'), findsOneWidget);
     expect(find.text('AI 对话'), findsOneWidget);
     expect(find.text('小说'), findsNothing);
-    // The rail no longer repeats the top bar's type filters, and the settings
-    // entry lives only in the library header (no duplicated navigation).
+    // The rail no longer repeats the top bar's type filters; the global
+    // settings entry now lives in the rail footer.
     expect(find.text('PDF'), findsNothing);
     expect(find.text('图片'), findsNothing);
-    expect(find.text('设置'), findsNothing);
+    expect(find.text('设置'), findsOneWidget);
 
     // Views are mutually exclusive.
     await tester.tap(find.text('最近使用'));

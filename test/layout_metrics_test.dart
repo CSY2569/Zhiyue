@@ -33,12 +33,13 @@ void main() {
   });
 
   group('grid solving', () {
-    /// Width available to the shelf for a given window width: the floating
-    /// shell reserves 8dp outer padding + an 8dp gap + the rail, and the grid
-    /// pads 21dp on each side. `compact` windows drop the rail.
+    /// Width available to the shelf for a given window width: the docked
+    /// shell reserves the fixed 208dp rail and the page's 24dp side padding
+    /// on desktop; compact windows drop the rail and use 16dp sides.
     double shelfWidth(double window, {bool compact = false}) {
-      final rail = compact ? 0.0 : Golden.railWidthFor(window);
-      return window - (compact ? 0 : 16) - rail - (compact ? 0 : 8) - Golden.s21 * 2;
+      final rail = compact ? 0.0 : 208.0;
+      final side = compact ? 16.0 : 24.0;
+      return window - rail - side * 2;
     }
 
     test('landscape tablet shows five books per row', () {

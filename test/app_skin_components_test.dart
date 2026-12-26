@@ -270,7 +270,6 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         final theme = _theme(skin);
-        final spec = SkinSpec.of(skin, Brightness.light);
         await tester.pumpWidget(_host(
           skin,
           const LibraryPage(),
@@ -278,10 +277,11 @@ void main() {
         ));
         await tester.pumpAndSettle();
 
-        // Title uses the text theme (editorial gets the serif automatically).
+        // The title pill uses the skin's title face at 20 (editorial gets the
+        // serif automatically).
         final title = tester.widget<Text>(find.text('我的书库'));
-        expect(title.style?.fontFamily,
-            theme.textTheme.headlineSmall?.fontFamily);
+        expect(title.style?.fontFamily, theme.textTheme.titleLarge?.fontFamily);
+        expect(title.style?.fontSize, 20);
         if (skin == AppSkin.editorial) {
           expect(title.style?.fontFamily, 'ZhiYueSerif');
         } else {
@@ -297,13 +297,10 @@ void main() {
               contains(const FontFeature.tabularFigures()));
         }
 
-        // Import button follows the skin's button style.
+        // The import entry is always the primary filled button now that it
+        // lives in the bottom-right FAB slot.
         final button = tester.widget(find.byKey(const Key('import-button')));
-        if (spec.buttonStyle == SkinButtonStyle.outlinePill) {
-          expect(button, isA<OutlinedButton>());
-        } else {
-          expect(button, isA<FilledButton>());
-        }
+        expect(button, isA<FilledButton>());
 
         // The search field no longer hardcodes its own border/fill: the
         // theme's InputDecorationTheme decides the look, and every skin now

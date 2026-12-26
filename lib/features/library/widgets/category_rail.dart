@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/theme/layout_metrics.dart';
+import 'package:rbwa/core/theme/theme_controller.dart';
 import 'package:rbwa/core/widgets/app_overlay.dart';
 import 'package:rbwa/core/widgets/loading_state.dart';
 import 'package:rbwa/features/library/models/library_filter.dart';
@@ -65,7 +66,111 @@ class _CategoryRailState extends ConsumerState<CategoryRail> {
               _RailTab.tags => const _TagsPlaceholder(),
             },
           ),
+          const _RailFooter(),
         ],
+      ),
+    );
+  }
+}
+
+/// Fixed footer of the rail: the global settings entry and the brightness
+/// switch (the page header no longer carries them).
+class _RailFooter extends ConsumerWidget {
+  const _RailFooter();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final spec = theme.extension<SkinSpec>();
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        border: Border(
+          top: BorderSide(color: spec?.hairline ?? scheme.outlineVariant),
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: _RailFooterButton(
+              icon: LucideIcons.settings,
+              label: '设置',
+              onTap: () {
+                Scaffold.maybeOf(context)?.closeDrawer();
+                context.push('/settings');
+              },
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _RailFooterButton(
+              icon: LucideIcons.sunMoon,
+              label: '明暗',
+              onTap: () {
+                final mode = ref.read(themeControllerProvider);
+                final platform = MediaQuery.platformBrightnessOf(context);
+                final effective = mode == ThemeMode.system
+                    ? platform
+                    : (mode == ThemeMode.dark
+                        ? Brightness.dark
+                        : Brightness.light);
+                ref
+                    .read(themeControllerProvider.notifier)
+                    .set(toggledThemeMode(mode, effective));
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One compact footer action: 38 high, 10 radius, 18px icon + label.
+class _RailFooterButton extends StatelessWidget {
+  const _RailFooterButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurfaceVariant;
+    final radius = BorderRadius.circular(
+      theme.extension<SkinSpec>()?.radiusMedium ?? 10,
+    );
+    return Material(
+      color: Colors.transparent,
+      borderRadius: radius,
+      child: InkWell(
+        borderRadius: radius,
+        onTap: onTap,
+        child: SizedBox(
+          height: 38,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 18, color: color),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium?.copyWith(color: color),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

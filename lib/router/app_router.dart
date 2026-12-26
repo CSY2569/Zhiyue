@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:rbwa/core/layout_breakpoints.dart';
 import 'package:rbwa/features/ai/pages/ai_conversations_page.dart';
+import 'package:rbwa/features/library/library_drawer_key.dart';
 import 'package:rbwa/features/library/library_page.dart';
 import 'package:rbwa/features/reader/providers/viewer_provider.dart';
 import 'package:rbwa/features/reader/reader_page.dart';
@@ -75,9 +77,20 @@ final appRouter = GoRouter(
                     isReader ? ref.watch(viewerProvider).book?.title : null;
                 final info =
                     titleBarInfoFor(location, bookTitle: bookTitle);
+                final compact = isCompactWidth(
+                  MediaQuery.sizeOf(context).width,
+                );
+                final showMenu =
+                    destination == ShellDestination.library && compact;
                 return AppTitleBar(
                   title: info.title,
                   showBack: info.showBack,
+                  onMenu: showMenu
+                      ? () => ref
+                          .read(libraryScaffoldKeyProvider)
+                          .currentState
+                          ?.openDrawer()
+                      : null,
                 );
               },
             ),
