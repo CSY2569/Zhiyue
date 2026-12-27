@@ -86,6 +86,30 @@ class ViewerNotifier extends StateNotifier<ViewerState> {
   ReaderRepository get _readerRepo => _ref.read(readerRepositoryProvider);
   LibraryRepository get _libraryRepo => _ref.read(libraryRepositoryProvider);
 
+  /// The latest reader-exit close. A same-path reopen must not race ahead of
+  /// it: the Rust close is path-guarded against a stale close for a different
+  /// book, but a late close for the SAME path would tear down the freshly
+  /// reopened document, leaving every page stuck on its loading placeholder.
+  Future<void> _pendingDocumentClose = Future<void>.value();
+
+  /// Closes [storedPath] after the reader page leaves.
+  ///
+  /// The close is chained so several exits cannot overlap, and [openBook]
+  /// awaits the chain before opening the next document.
+  Future<void> closeDocument(String storedPath) {
+    final repo = _readerRepo;
+    final next = _pendingDocumentClose.then((_) async {
+      try {
+        await repo.closeBook(storedPath);
+      } catch (_) {
+        // Releasing the old document is best-effort. A failed close must not
+        // block the next book from opening or surface from a disposed page.
+      }
+    });
+    _pendingDocumentClose = next;
+    return next;
+  }
+
   /// Load the book, open its PDF, and restore saved progress (FEATURES 3.3.4).
   /// [jumpPage] (1-indexed) overrides the restored position -- the full-text
   /// search jump target (M6, 3.5.2).
@@ -112,6 +136,8 @@ class ViewerNotifier extends StateNotifier<ViewerState> {
       // the stored book's type (pdfium vs image crate) and switches the
       // render pipeline. Skipping it for images left the previous PDF open,
       // so an image book rendered that PDF's first page (regression).
+      await _pendingDocumentClose;
+      if (seq != _openSeq) return;
       final result = await _readerRepo.openBook(book.storedPath);
       if (seq != _openSeq) return; // superseded: do not adopt this document
       if (result.error != null) {

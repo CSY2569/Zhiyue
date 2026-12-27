@@ -66,6 +66,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
   late final ProviderSubscription _aiSub;
   late final ProviderSubscription _tapSub;
   late final ProviderSubscription _bookPathSub;
+  late final ViewerNotifier _viewerNotifier;
 
   // Captured in initState: Riverpod 2.x marks `ref` disposed BEFORE
   // State.dispose runs, so the reader-exit release holds its own references
@@ -124,6 +125,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
     _thumbnailCache = ref.read(thumbnailCacheProvider.notifier);
     _translatedCache = ref.read(translatedBitmapCacheProvider);
     _readerRepo = ref.read(readerRepositoryProvider);
+    _viewerNotifier = ref.read(viewerProvider.notifier);
     _bookPathSub = ref.listenManual<String?>(
       viewerProvider.select((s) => s.book?.storedPath),
       (prev, next) => _openStoredPath = next,
@@ -288,7 +290,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
     try {
       final path = _openStoredPath;
       if (path != null) {
-        unawaited(_readerRepo.closeBook(path));
+        unawaited(_viewerNotifier.closeDocument(path));
       }
       unawaited(_readerRepo.releaseOcrEngine());
     } catch (_) {}
@@ -354,6 +356,13 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
     final translateOpen = ref.watch(
       translationPaneProvider.select((s) => s.open),
     );
+    // Selection is transient UI too. Watching whether one exists (rather than
+    // reading it only inside the pop callback) rebuilds the PopScope when a
+    // selection appears, so back clears the selection instead of popping the
+    // reader.
+    final hasSelection = ref.watch(
+      selectionProvider.select((s) => s.selection != null),
+    );
     // Book snapshot for the AI widgets (per-book conversation windows,
     // 6.5.4); the AI notifier itself never reads the viewer state.
     final book = state.book;
@@ -390,7 +399,12 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
       // Android back button: close transient UI before leaving the reader.
       // Returning false keeps the route (the reader is the last stop before
       // the library, so the fall-through goes back there).
-      canPop: !_hasTransientUi(state, aiOpen, translateOpen),
+      canPop: !_hasTransientUi(
+        state,
+        aiOpen,
+        translateOpen,
+        hasSelection: hasSelection,
+      ),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         _dismissTransientUi(state, aiOpen, translateOpen);
@@ -544,9 +558,13 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
   }
 
   /// Whether the back button should first dismiss something inside the reader.
-  bool _hasTransientUi(ViewerState state, bool aiOpen, bool translateOpen) {
-    final selection = ref.read(selectionProvider).selection;
-    return selection != null ||
+  bool _hasTransientUi(
+    ViewerState state,
+    bool aiOpen,
+    bool translateOpen, {
+    required bool hasSelection,
+  }) {
+    return hasSelection ||
         state.openSidebar != null ||
         aiOpen ||
         translateOpen;

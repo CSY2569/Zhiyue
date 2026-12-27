@@ -10,6 +10,8 @@ import 'package:rbwa/data/repositories/reader_repository.dart';
 import 'package:rbwa/data/repositories/settings_repository.dart';
 import 'package:rbwa/features/ai/providers/ai_provider.dart';
 import 'package:rbwa/features/ai/widgets/ai_panel_side.dart';
+import 'package:rbwa/features/annotation/models/selection.dart';
+import 'package:rbwa/features/annotation/providers/selection_provider.dart';
 import 'package:rbwa/features/reader/providers/panel_layout.dart';
 import 'package:rbwa/features/reader/providers/viewer_provider.dart';
 import 'package:rbwa/features/reader/reader_page.dart';
@@ -160,6 +162,45 @@ void main() {
 
     expect(find.byType(ThumbnailRail), findsNothing);
     expect(find.text('阅读区空间不足，已自动收起左侧栏'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an active selection is dismissed before back pops the reader', (
+    tester,
+  ) async {
+    await _pumpReader(tester);
+    final container = _container(tester);
+    final popScope = find.descendant(
+      of: find.byType(ReaderPage),
+      // PopScope<T> is generic, so match the family, not one raw type.
+      matching: find.byWidgetPredicate((widget) => widget is PopScope),
+    );
+    bool canPop() =>
+        (tester.widget(popScope.first) as dynamic).canPop as bool;
+
+    expect(canPop(), isTrue);
+
+    container
+        .read(selectionProvider.notifier)
+        .updateSelection(
+          const Selection(
+            page: 0,
+            anchorIndex: 0,
+            currentIndex: 0,
+            text: 'word',
+            lineRects: [],
+          ),
+        );
+    await tester.pump();
+    expect(
+      canPop(),
+      isFalse,
+      reason: 'back must first clear the selection',
+    );
+
+    container.read(selectionProvider.notifier).clear();
+    await tester.pump();
+    expect(canPop(), isTrue);
     expect(tester.takeException(), isNull);
   });
 }
