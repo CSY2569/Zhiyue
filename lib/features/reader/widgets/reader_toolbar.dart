@@ -28,7 +28,12 @@ import 'package:rbwa/src/rust/models/progress.dart';
 /// floating toolbar over the page. All actions delegate to the
 /// [ViewerNotifier] / [AiNotifier] / [ScreenshotNotifier] / mark providers.
 class ReaderToolbar extends ConsumerWidget implements PreferredSizeWidget {
-  const ReaderToolbar({super.key});
+  const ReaderToolbar({super.key, this.overlay = false});
+
+  /// When true the surrounding glass/chrome shell draws the surface and
+  /// border; the toolbar only lays out its controls. The tablet reader's
+  /// floating top chrome uses this mode.
+  final bool overlay;
 
   @override
   Size get preferredSize => const Size.fromHeight(48);
@@ -51,12 +56,14 @@ class ReaderToolbar extends ConsumerWidget implements PreferredSizeWidget {
       key: const Key('reader-toolbar'),
       height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-        color: glass?.shellFill ?? theme.colorScheme.surfaceContainerLow,
-        border: Border(
-          bottom: BorderSide(color: glass?.shellBorder ?? ruleColor),
-        ),
-      ),
+      decoration: overlay
+          ? null
+          : BoxDecoration(
+              color: glass?.shellFill ?? theme.colorScheme.surfaceContainerLow,
+              border: Border(
+                bottom: BorderSide(color: glass?.shellBorder ?? ruleColor),
+              ),
+            ),
       child: Row(
         children: [
           // Sidebar toggles (3.4) -- leftmost.
