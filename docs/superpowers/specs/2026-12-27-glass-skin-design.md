@@ -2,7 +2,7 @@
 
 > 日期：2026-12-27
 > 分支：`main`（共享皮肤），实现后同步 `android`
-> 状态：设计方向已确认（2026-12-27）；本规格等待用户审阅后进入实施规划
+> 状态：已实施并在 Xiaomi 25091RP04C（Android 17）上完成实机验证（2026-12-27）
 > 参考：Notein 2.1.86.0 的界面风格（仅作视觉参考；不复制其商标、图标、专有字体或界面资源）
 >
 > 相关规格：[`2026-12-25-app-skins-design.md`](2026-12-25-app-skins-design.md)、
@@ -427,3 +427,62 @@ font/weight/tracking 值必须由同一 token 承载并保持当前渲染结果�
 - [ ] `main` 与 `android` 同步；analyze/Flutter/Rust 测试通过；AppImage 与 APK 重建并
       验证；Windows 仅同步源码。
 - [ ] README、PRODUCT、设计皮肤文档、THIRD_PARTY 与旧规格后注更新完毕。
+
+
+## 11. 实施结果（2026-12-27）
+
+### 11.1 已落地改动
+
+- 第四套皮肤 `AppSkin.glass`（界面名「透蓝」）：独立色板、圆角 10/14/24/18、阴影、
+  `TitleSpec` 与 `GlassSpec`；前三套皮肤仍由同一 token 承载原来的字体、圆角与阴影。
+- 标题字体：随包加入 `assets/fonts/ZhiYueKai-Regular.ttf`（LXGW WenKai Screen Regular
+  的 GB2312+ASCII 子集，约 3.5MB），源文件、OFL 许可与校验记录在
+  `third_party/fonts/lxgw-wenkai/`；`scripts/subset_ui_font.sh` 同时生成两个子集。
+- 玻璃材质：新增 `AppGlassSurface`（壳层/卡片层，壳层可选用实时背景模糊）与
+  `AppBackdrop`（静态冷色光晕）；`glass_effects` 偏好默认开启、可持久化，关闭后
+  `GlassSpec` 切换为近实色填充且 `blurSigma = 0`。
+- 组件覆盖：书库（光晕、内嵌玻璃侧栏、玻璃书卡）、阅读器（玻璃标题栏/工具条、
+  玻璃停靠面板与全屏侧栏、按阅读配色绘制阅读画布）、设置（玻璃分区卡片、四段
+  皮肤选择器、窄屏两行布局、玻璃效果开关）、AI 面板/对话页、搜索、批注与对话框
+  的玻璃底色；Android 手机阅读顶/底栏也读取玻璃 token。
+- 阅读页配色保持独立；PDF 页面、封面、正文与长文本保持不透明。
+
+实现说明（与设计数值的对应）：
+
+- 实时背景模糊用于覆盖动态内容的壳层（`OverlayPanel`）；`AppGlassSurface` 为壳层
+  提供 `shellBlurSigma`，卡片层 `cardBlurSigma` 恒为 0。对话框、菜单和浮出工具条
+  使用玻璃壳层的半透明填充、亮边与阴影（未再叠加第二层实时模糊，以避免嵌套模糊
+  与平板性能风险），外观仍随「玻璃效果」开关在玻璃/近实色之间切换。
+- 阅读器在玻璃皮肤下显式使用 `ReadingPalette.canvas` 作为页面画布，保证光晕不
+  透到正文后面；其他皮肤沿用原有主题背景。
+- `glass_effects=false` 时仍保留光晕、边框、高光与阴影，只将填充换成近实色并去掉
+  模糊，控件边界保持清晰。
+
+### 11.2 验证结果
+
+- 自动化：`main` `flutter analyze --no-pub` 0 问题，全量 Flutter 701 项通过；
+  `android` analyze 0 问题，全量 Flutter 720 项通过；Rust 未改动。
+- 新增测试覆盖：第四枚举与持久化、标题 token、`GlassSpec`/关闭玻璃、`AppGlassSurface`
+  与 `AppBackdrop`、四段皮肤选择器与窄屏 2×2、玻璃效果开关、对比度门槛、字体资产与
+  许可；既有三套皮肤的回归测试全部通过。
+- 截图 harness 生成 16 张本地 PNG（含 `library/settings-glass-{light,dark}.png`），
+  已人工检查浅色书库与深色设置；PNG 按仓库约定未提交。
+- 目标平板 `25091RP04C`（Android 17，2136×3200）：安装最终 arm64 release APK，
+  在设置中选择「透蓝」，检查浅色/深色设置、书库、阅读器工具条与阅读页；
+  「玻璃效果」开关可关闭/恢复；强制停止并重启后 `app_skin=glass`、`glass_effects=true`
+  保持；阅读页正文仍不透明。
+- 构建：Linux AppImage 344,685,048 字节，SHA-256
+  `63fb3d5a3f047f7ad193c5aed5dff8dabc0b4f79e96aaba0acfde9cb830a65d2`，已解包确认
+  `ZhiYueKai` 字体、`com.zhiyue/display`、RetainPDF 4.2.6 引擎与 OCR 模型在包内；
+  Android APK 285,994,856 字节，SHA-256
+  `5428c731010b3a3c2c80dd413e13ce22111ea856b0dd147747ac35ccdf1ab911`，签名 v2
+  （CN=ZhiYue）、版本 1.1.0+2、arm64、16KB 对齐通过；已复制到 `dist/`。
+- 设备交付状态：最终 APK 已安装，平板当前选择「透蓝」、玻璃效果开启、明暗为
+  「跟随系统」；其余测试书与下载文件保留，未改动其他应用。
+
+### 11.3 剩余说明
+
+- Windows 只同步源码，exe 由用户之后在 Windows 构建。
+- 真实 A4 纸校准等上一轮遗留人工项仍待用户完成；本轮未触及 DPI/缩放逻辑。
+- 未对低端非目标设备做性能基准；如实时模糊造成卡顿，已有「玻璃效果」开关与
+  减少模糊面积的实现路径。
