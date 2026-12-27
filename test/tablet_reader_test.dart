@@ -181,7 +181,7 @@ void main() {
         .read(viewerProvider.notifier)
         .toggleSidebar(SidebarType.thumbnails);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.byType(ReaderDockPanel), findsNothing);
     expect(find.byType(OverlayPanel), findsOneWidget);
@@ -197,7 +197,7 @@ void main() {
     // Opening AI closes the left sidebar and leaves one floating panel.
     container.read(aiProvider.notifier).togglePanel();
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(ThumbnailRail), findsNothing);
     expect(find.byType(AiPanelSide), findsOneWidget);
     expect(find.byType(OverlayPanel), findsNothing);
@@ -206,7 +206,7 @@ void main() {
     // Closing AI leaves the chrome visible and resumes the idle timer.
     container.read(aiProvider.notifier).togglePanel();
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(AiPanelSide), findsNothing);
     expect(_isChromeHidden(tester), isFalse);
     expect(tester.takeException(), isNull);

@@ -62,36 +62,51 @@ class AppTitleBar extends StatelessWidget {
     // affordance when the route has a parent, and the library menu when the
     // compact drawer has an entry point.
     if (PlatformHost.current.touch) {
+      final tablet = PlatformHost.current.tabletLayout(
+        MediaQuery.sizeOf(context).width,
+      );
       if (!showBack && onMenu == null && trailing == null) {
         return const SizedBox.shrink();
+      }
+      final decoration = BoxDecoration(
+        color: glass?.shellFill ?? surface,
+        border: Border(
+          bottom: BorderSide(color: glass?.shellBorder ?? ruleColor),
+        ),
+      );
+      final row = TabletTitleBarRow(
+        title: title,
+        leading: showBack
+            ? IconButton(
+                icon: const Icon(LucideIcons.arrowLeft, size: 20),
+                tooltip: '返回书库',
+                onPressed: () => navigateBack(appRouter),
+              )
+            : onMenu != null
+                ? IconButton(
+                    icon: const Icon(LucideIcons.menu, size: 20),
+                    tooltip: menuTooltip,
+                    onPressed: onMenu,
+                  )
+                : null,
+        trailing: trailing,
+      );
+      if (tablet) {
+        // Let the tablet title-bar surface extend behind the visible system
+        // status bar; the 44dp content row stays below the safe area. The
+        // phone keeps its existing SafeArea-inset bar.
+        return Container(
+          decoration: decoration,
+          padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+          child: row,
+        );
       }
       return SafeArea(
         bottom: false,
         child: Container(
           height: 44,
-          decoration: BoxDecoration(
-            color: glass?.shellFill ?? surface,
-            border: Border(
-              bottom: BorderSide(color: glass?.shellBorder ?? ruleColor),
-            ),
-          ),
-          child: TabletTitleBarRow(
-            title: title,
-            leading: showBack
-                ? IconButton(
-                    icon: const Icon(LucideIcons.arrowLeft, size: 20),
-                    tooltip: '返回书库',
-                    onPressed: () => navigateBack(appRouter),
-                  )
-                : onMenu != null
-                    ? IconButton(
-                        icon: const Icon(LucideIcons.menu, size: 20),
-                        tooltip: menuTooltip,
-                        onPressed: onMenu,
-                      )
-                    : null,
-            trailing: trailing,
-          ),
+          decoration: decoration,
+          child: row,
         ),
       );
     }

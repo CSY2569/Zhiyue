@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
 import 'package:rbwa/features/shell/app_title_bar.dart';
+import 'package:rbwa/features/shell/tablet_title_bar_row.dart';
 import 'package:rbwa/platform/platform_host.dart';
 
 class _TouchHost extends PlatformHost {
@@ -45,7 +46,7 @@ void main() {
 
     expect(find.byType(AppTitleBar), findsOneWidget);
     expect(find.text('智阅'), findsOneWidget);
-    expect(tester.getSize(find.byType(AppTitleBar)).height, 44);
+    expect(tester.getSize(find.byType(TabletTitleBarRow)).height, 44);
     expect(find.byTooltip('书库分类'), findsOneWidget);
     expect(find.byTooltip('返回书库'), findsNothing);
 

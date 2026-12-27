@@ -45,6 +45,24 @@ import 'package:rbwa/features/reader/widgets/sidebars/thumbnail_rail.dart';
 import 'package:rbwa/features/search/providers/search_providers.dart';
 import 'package:rbwa/src/rust/models/progress.dart' show ViewMode;
 
+enum _TabletPanelSide { left, right }
+
+/// A keyed panel child handed to [AnimatedSwitcher]. It carries the edge so
+/// the transition can slide the panel in from the correct side.
+class _TabletPanelTransition extends StatelessWidget {
+  const _TabletPanelTransition({
+    super.key,
+    required this.side,
+    required this.child,
+  });
+
+  final _TabletPanelSide side;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
 /// Reader page (FEATURES §3 + §4 + §6).
 ///
 /// Hosts the [ReaderToolbar], the optional sidebars (thumbnails / outline /
@@ -414,6 +432,13 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
     final paused = state != AppLifecycleState.resumed;
     if (paused == _appPaused) return;
     _appPaused = paused;
+    _autoHideIdle = Duration.zero;
+  }
+
+  @override
+  void didChangeMetrics() {
+    // Rotation / window resize restarts the idle countdown but keeps the
+    // current chrome visibility.
     _autoHideIdle = Duration.zero;
   }
 
@@ -826,20 +851,19 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
 
     final Widget layout;
     if (autoHide) {
-      final topInset = MediaQuery.paddingOf(context).top + 44 + 48;
+      final topInset = tabletReaderTopInset(context) + 44 + 48;
       layout = Stack(
         fit: StackFit.expand,
         children: [
           Positioned.fill(child: content),
-          if (panelOpen)
-            Positioned.fill(
-              top: topInset,
-              child: _buildTabletPanelLayer(
-                context,
-                state,
-                aiOpen: aiOpen,
-              ),
+          Positioned.fill(
+            top: topInset,
+            child: _buildTabletPanelLayer(
+              context,
+              state,
+              aiOpen: aiOpen,
             ),
+          ),
           Positioned(
             top: 0,
             left: 0,
@@ -887,14 +911,13 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
               fit: StackFit.expand,
               children: [
                 Positioned.fill(child: content),
-                if (panelOpen)
-                  Positioned.fill(
-                    child: _buildTabletPanelLayer(
-                      context,
-                      state,
-                      aiOpen: aiOpen,
-                    ),
+                Positioned.fill(
+                  child: _buildTabletPanelLayer(
+                    context,
+                    state,
+                    aiOpen: aiOpen,
                   ),
+                ),
               ],
             ),
           ),
@@ -925,7 +948,12 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
     final panelLayout = ref.watch(panelLayoutProvider);
     final sidebarType = state.openSidebar;
     final leftSidebar = aiOpen ? null : sidebarType;
+    final panelOpen = leftSidebar != null || aiOpen;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final duration = reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
 
     void closePanel() {
       if (aiOpen) {
@@ -935,73 +963,140 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
       }
     }
 
+    final Widget? panel;
+    if (leftSidebar != null) {
+      panel = _TabletPanelTransition(
+        key: ValueKey('tablet-left-${leftSidebar.name}'),
+        side: _TabletPanelSide.left,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned(
+              left: 12,
+              top: 12,
+              bottom: 12 + bottomInset,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: panelLayout.widthFor(leftSidebar),
+                    child: OverlayPanel(
+                      floating: true,
+                      title: _sidebarTitle(leftSidebar),
+                      onClose: closePanel,
+                      child: _buildSidebar(state),
+                    ),
+                  ),
+                  PanelResizeHandle(
+                    onResize: (dx) => ref
+                        .read(panelLayoutProvider.notifier)
+                        .resizeSidebar(leftSidebar, dx),
+                    onResizeEnd: () =>
+                        ref.read(panelLayoutProvider.notifier).commit(),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    } else if (aiOpen) {
+      panel = _TabletPanelTransition(
+        key: const ValueKey('tablet-ai'),
+        side: _TabletPanelSide.right,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned(
+              right: 12,
+              top: 12,
+              bottom: 12 + bottomInset,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PanelResizeHandle(
+                    onResize: (dx) => ref
+                        .read(panelLayoutProvider.notifier)
+                        .resizeAiPanel(-dx),
+                    onResizeEnd: () =>
+                        ref.read(panelLayoutProvider.notifier).commit(),
+                  ),
+                  SizedBox(
+                    width: panelLayout.aiPanelWidth,
+                    child: AppGlassSurface(
+                      layer: AppGlassLayer.shell,
+                      radius: spec?.panelRadius,
+                      blur: true,
+                      child: AiPanelSide(
+                        bookId: state.book?.id,
+                        bookTitle: state.book?.title,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    } else {
+      panel = null;
+    }
+
     return Stack(
       fit: StackFit.expand,
       children: [
-        ModalBarrier(
-          dismissible: true,
-          onDismiss: closePanel,
-          color: theme.colorScheme.scrim.withValues(alpha: 0.32),
+        Positioned.fill(
+          child: IgnorePointer(
+            ignoring: !panelOpen,
+            child: ExcludeSemantics(
+              excluding: !panelOpen,
+              child: AnimatedOpacity(
+                opacity: panelOpen ? 1 : 0,
+                duration: duration,
+                curve: Curves.easeOut,
+                child: ModalBarrier(
+                  dismissible: panelOpen,
+                  onDismiss: panelOpen ? closePanel : null,
+                  color: theme.colorScheme.scrim.withValues(alpha: 0.32),
+                ),
+              ),
+            ),
+          ),
         ),
-        if (leftSidebar != null)
-          Positioned(
-            left: 12,
-            top: 12,
-            bottom: 12 + bottomInset,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  width: panelLayout.widthFor(leftSidebar),
-                  child: OverlayPanel(
-                    floating: true,
-                    title: _sidebarTitle(leftSidebar),
-                    onClose: closePanel,
-                    child: _buildSidebar(state),
+        Positioned.fill(
+          child: AnimatedSwitcher(
+            duration: duration,
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) {
+              final side = child is _TabletPanelTransition
+                  ? child.side
+                  : _TabletPanelSide.left;
+              final begin = side == _TabletPanelSide.left
+                  ? const Offset(-0.08, 0)
+                  : const Offset(0.08, 0);
+              return IgnorePointer(
+                ignoring: animation.status == AnimationStatus.reverse,
+                child: FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: begin,
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
                   ),
                 ),
-                PanelResizeHandle(
-                  onResize: (dx) => ref
-                      .read(panelLayoutProvider.notifier)
-                      .resizeSidebar(leftSidebar, dx),
-                  onResizeEnd: () =>
-                      ref.read(panelLayoutProvider.notifier).commit(),
-                ),
-              ],
-            ),
+              );
+            },
+            child:
+                panel ??
+                const SizedBox.shrink(key: ValueKey('tablet-panel-none')),
           ),
-        if (aiOpen)
-          Positioned(
-            right: 12,
-            top: 12,
-            bottom: 12 + bottomInset,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                PanelResizeHandle(
-                  onResize: (dx) => ref
-                      .read(panelLayoutProvider.notifier)
-                      .resizeAiPanel(-dx),
-                  onResizeEnd: () =>
-                      ref.read(panelLayoutProvider.notifier).commit(),
-                ),
-                SizedBox(
-                  width: panelLayout.aiPanelWidth,
-                  child: AppGlassSurface(
-                    layer: AppGlassLayer.shell,
-                    radius: spec?.panelRadius,
-                    blur: true,
-                    child: AiPanelSide(
-                      bookId: state.book?.id,
-                      bookTitle: state.book?.title,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+        ),
       ],
     );
   }
