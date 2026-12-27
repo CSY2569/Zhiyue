@@ -401,6 +401,40 @@ void main() {
     });
   });
 
+  testWidgets(
+    'a page height already known before mount still aligns to the saved page',
+    (tester) async {
+      // A reopened book often has the same page size as the previous reader,
+      // so pageHeightProvider is already set to the value the first render
+      // will report. That must not suppress the initial jump to currentPage.
+      final repo = _FakeRepo();
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          _appMid(
+            ViewMode.single,
+            repo: repo,
+            initialPageHeight: repo.pageHeight.toDouble(),
+          ),
+        );
+        await tester.pump();
+        await Future.delayed(const Duration(milliseconds: 300));
+        await tester.pump();
+
+        final container = ProviderScope.containerOf(
+            tester.element(find.byType(PdfPageScroll)));
+        expect(container.read(viewerProvider).currentPage, 10);
+        final scrollable =
+            tester.state<ScrollableState>(find.byType(Scrollable).first);
+        expect(
+          scrollable.position.pixels,
+          closeTo(9 * (repo.pageHeight + kPageGap), 1.0),
+          reason: 'the viewport must show the restored page, not page 1',
+        );
+        expect(tester.takeException(), isNull);
+      });
+    },
+  );
+
   testWidgets('double-scroll mode: the right page supports selection',
       (tester) async {
     await tester.runAsync(() async {
@@ -472,9 +506,16 @@ void main() {
 }
 
 /// A 20-page book opened on page 10 in [mode], for the mode-switch tests.
-Widget _appMid(ViewMode mode, {double k = 1.0, _FakeRepo? repo}) =>
+Widget _appMid(
+  ViewMode mode, {
+  double k = 1.0,
+  _FakeRepo? repo,
+  double? initialPageHeight,
+}) =>
     ProviderScope(
       overrides: [
+        if (initialPageHeight != null)
+          pageHeightProvider.overrideWith((ref) => initialPageHeight),
         seededViewer(ViewerState(
           book: testBook(pageCount: 20),
           pageCount: 20,
