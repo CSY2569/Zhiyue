@@ -6,6 +6,7 @@ import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/theme/app_theme.dart';
 import 'package:rbwa/core/theme/reading_theme.dart';
 import 'package:rbwa/data/repositories/settings_repository.dart';
+import 'package:rbwa/core/widgets/app_glass_surface.dart';
 import 'package:rbwa/features/settings/widgets/ai_reply_section.dart';
 import 'package:rbwa/features/settings/widgets/appearance_section.dart';
 import 'package:rbwa/features/settings/widgets/settings_draft.dart';
@@ -122,17 +123,21 @@ void main() {
 
           final section = find.byKey(const Key('settings-section'));
           expect(section, findsOneWidget);
-          final decoration =
-              tester.widget<DecoratedBox>(section).decoration as BoxDecoration;
-          final theme = Theme.of(tester.element(section));
-
-          expect(
-            decoration.borderRadius,
-            BorderRadius.circular(spec.panelRadius),
-          );
-          expect((decoration.border! as Border).top.color, spec.hairline);
-          expect(decoration.boxShadow, spec.panelShadow);
-          expect(decoration.color, theme.colorScheme.surfaceContainerLow);
+          if (spec.glass != null) {
+            final surface = tester.widget<AppGlassSurface>(section);
+            expect(surface.layer, AppGlassLayer.card);
+          } else {
+            final decoration =
+                tester.widget<DecoratedBox>(section).decoration as BoxDecoration;
+            final theme = Theme.of(tester.element(section));
+            expect(
+              decoration.borderRadius,
+              BorderRadius.circular(spec.panelRadius),
+            );
+            expect((decoration.border! as Border).top.color, spec.hairline);
+            expect(decoration.boxShadow, spec.panelShadow);
+            expect(decoration.color, theme.colorScheme.surfaceContainerLow);
+          }
           expect(tester.takeException(), isNull);
         });
 

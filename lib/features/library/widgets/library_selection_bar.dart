@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/widgets/confirm_dialog.dart';
 import 'package:rbwa/features/library/providers/library_providers.dart';
 import 'package:rbwa/features/library/providers/library_selection_provider.dart';
@@ -19,12 +20,13 @@ class LibrarySelectionBar extends ConsumerWidget {
     final selection = ref.watch(librarySelectionProvider);
     if (!selection.active) return const SizedBox.shrink();
     final theme = Theme.of(context);
+    final glass = theme.extension<SkinSpec>()?.glass;
     final notifier = ref.read(librarySelectionProvider.notifier);
     final books = ref.read(libraryBooksProvider.notifier);
 
     return Material(
-      elevation: 8,
-      color: theme.colorScheme.surfaceContainerHigh,
+      elevation: glass == null ? 8 : 0,
+      color: glass?.shellFill ?? theme.colorScheme.surfaceContainerHigh,
       child: SafeArea(
         top: false,
         child: SizedBox(

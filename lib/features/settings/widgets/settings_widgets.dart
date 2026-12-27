@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:rbwa/core/theme/app_skin.dart';
+import 'package:rbwa/core/widgets/app_glass_surface.dart';
 
 /// Shared building blocks for the settings surfaces (设置主页 + 对照阅读区).
 ///
@@ -33,6 +34,78 @@ class SettingsSection extends StatelessWidget {
     final theme = Theme.of(context);
     final spec = theme.extension<SkinSpec>();
     final borderRadius = BorderRadius.circular(spec?.panelRadius ?? 14);
+    final body = Material(
+      type: MaterialType.transparency,
+      borderRadius: borderRadius,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (icon != null) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Icon(
+                      icon,
+                      size: 20,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight:
+                              spec?.title.overlayWeight ?? FontWeight.w600,
+                        ),
+                      ),
+                      if (description != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            description!,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+          ),
+        ],
+      ),
+    );
+    if (spec?.glass != null) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: AppGlassSurface(
+          key: const Key('settings-section'),
+          layer: AppGlassLayer.card,
+          radius: spec!.panelRadius,
+          blur: false,
+          child: body,
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: DecoratedBox(
@@ -45,66 +118,7 @@ class SettingsSection extends StatelessWidget {
           ),
           boxShadow: spec?.panelShadow,
         ),
-        child: Material(
-          type: MaterialType.transparency,
-          borderRadius: borderRadius,
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (icon != null) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(top: 1),
-                        child: Icon(
-                          icon,
-                          size: 20,
-                          color: theme.colorScheme.primary,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                    ],
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight:
-                                  spec?.title.overlayWeight ?? FontWeight.w600,
-                            ),
-                          ),
-                          if (description != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 2),
-                              child: Text(
-                                description!,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: children,
-                ),
-              ),
-            ],
-          ),
-        ),
+        child: body,
       ),
     );
   }

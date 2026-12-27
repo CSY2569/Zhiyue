@@ -183,13 +183,13 @@ void main() {
             tester.widget<Container>(find.byKey(const Key('book-card')));
         expect(card.padding, const EdgeInsets.all(10));
         final decoration = card.decoration as BoxDecoration;
-        expect(decoration.color, spec.cardColor);
+        expect(decoration.color, spec.glass?.cardFill ?? spec.cardColor);
         expect(decoration.borderRadius, BorderRadius.circular(spec.cardRadius));
         final foreground = card.foregroundDecoration as BoxDecoration;
         expect(foreground.borderRadius, BorderRadius.circular(spec.cardRadius));
         final border = foreground.border as Border;
         expect(border.top.width, 1);
-        expect(border.top.color, spec.hairline);
+        expect(border.top.color, spec.glass?.cardBorder ?? spec.hairline);
         expect(decoration.boxShadow, equals(spec.cardShadow));
         expect(find.byKey(const Key('book-bare-cover')), findsNothing);
         expect(find.byKey(const Key('book-flat-border')), findsNothing);
@@ -242,10 +242,13 @@ void main() {
         final bar =
             tester.widget<Container>(find.byKey(const Key('title-bar')));
         final decoration = bar.decoration as BoxDecoration;
-        expect(decoration.color, theme.colorScheme.surfaceContainerLow);
+        expect(
+          decoration.color,
+          spec.glass?.shellFill ?? theme.colorScheme.surfaceContainerLow,
+        );
         final border = decoration.border as Border;
         expect(border.bottom.width, 1);
-        expect(border.bottom.color, spec.hairline);
+        expect(border.bottom.color, spec.glass?.shellBorder ?? spec.hairline);
         expect(tester.takeException(), isNull);
       });
     }

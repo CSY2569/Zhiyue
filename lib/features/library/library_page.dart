@@ -8,6 +8,7 @@ import 'package:rbwa/core/layout_breakpoints.dart';
 import 'package:rbwa/core/theme/layout_metrics.dart';
 import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/widgets/confirm_dialog.dart';
+import 'package:rbwa/core/widgets/app_glass_surface.dart';
 import 'package:rbwa/core/widgets/empty_state.dart';
 import 'package:rbwa/core/widgets/loading_state.dart';
 import 'package:rbwa/core/widgets/nav_pill_button.dart';
@@ -57,6 +58,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     final shownBooks = ref.watch(filteredBooksProvider);
     final scheme = Theme.of(context).colorScheme;
     final spec = Theme.of(context).extension<SkinSpec>();
+    final glass = spec?.glass;
     final selecting = ref.watch(
       librarySelectionProvider.select((s) => s.active),
     );
@@ -88,11 +90,11 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
 
     return Scaffold(
       key: scaffoldKey,
-      backgroundColor: scheme.surface,
+      backgroundColor: glass != null ? Colors.transparent : scheme.surface,
       drawer: compact
           ? Drawer(
               width: 280,
-              backgroundColor: scheme.surfaceContainerLow,
+              backgroundColor: glass?.shellFallbackFill ?? scheme.surfaceContainerLow,
               child: SafeArea(child: const CategoryRail(width: 280)),
             )
           : null,
@@ -101,17 +103,28 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
           : Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerLow,
-                    border: Border(
-                      right: BorderSide(
-                        color: spec?.hairline ?? scheme.outlineVariant,
+                if (glass != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
+                    child: AppGlassSurface(
+                      layer: AppGlassLayer.shell,
+                      radius: 24,
+                      blur: false,
+                      child: const CategoryRail(width: 208),
+                    ),
+                  )
+                else
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLow,
+                      border: Border(
+                        right: BorderSide(
+                          color: spec?.hairline ?? scheme.outlineVariant,
+                        ),
                       ),
                     ),
+                    child: const CategoryRail(width: 208),
                   ),
-                  child: const CategoryRail(width: 208),
-                ),
                 Expanded(child: content),
               ],
             ),

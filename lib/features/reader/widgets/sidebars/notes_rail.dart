@@ -49,7 +49,9 @@ class NotesRail extends ConsumerWidget {
     return SizedBox(
       width: width,
       child: Material(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        color: Theme.of(context).extension<SkinSpec>()?.glass != null
+            ? Colors.transparent
+            : Theme.of(context).colorScheme.surfaceContainerLow,
         child: Column(
           children: [
             const _FilterBar(),

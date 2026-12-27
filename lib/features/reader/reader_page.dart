@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
+import 'package:rbwa/core/theme/reading_theme.dart';
 import 'package:rbwa/core/widgets/empty_state.dart';
 import 'package:rbwa/core/widgets/loading_state.dart';
 import 'package:rbwa/core/widgets/panel_resize_handle.dart';
@@ -359,8 +361,12 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(viewerProvider);
+    final theme = Theme.of(context);
+    final glass = theme.extension<SkinSpec>()?.glass;
+    final palette = theme.extension<ReadingPalette>();
+    final readerBackground = glass != null ? palette?.canvas : null;
     if (_opening) {
-      return const Scaffold(body: LoadingState());
+      return Scaffold(backgroundColor: readerBackground, body: const LoadingState());
     }
     final aiOpen = ref.watch(aiProvider.select((s) => s.aiPanelOpen));
     final translateOpen = ref.watch(
@@ -382,11 +388,12 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
     }
 
     if (state.loading) {
-      return const Scaffold(body: LoadingState());
+      return Scaffold(backgroundColor: readerBackground, body: const LoadingState());
     }
 
     if (state.error != null) {
       return Scaffold(
+        backgroundColor: readerBackground,
         body: EmptyState(
           icon: LucideIcons.circleAlert,
           iconSize: 48,
@@ -420,6 +427,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
         _dismissTransientUi(state, aiOpen, translateOpen);
       },
       child: Scaffold(
+        backgroundColor: readerBackground,
         body: Focus(
           autofocus: true,
           onKeyEvent: _onKeyEvent,
@@ -445,7 +453,9 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
                               if (state.openSidebar != null)
                                 Positioned.fill(
                                   child: Material(
-                                    color: Theme.of(context).colorScheme.surface,
+                                    color: glass != null
+                                        ? Colors.transparent
+                                        : Theme.of(context).colorScheme.surface,
                                     child: SafeArea(
                                       child: OverlayPanel(
                                         title: _sidebarTitle(state.openSidebar!),
@@ -460,7 +470,8 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
                               if (aiOpen)
                                 Positioned.fill(
                                   child: Material(
-                                    color: Theme.of(context).colorScheme.surface,
+                                    color: glass?.shellFallbackFill ??
+                                        Theme.of(context).colorScheme.surface,
                                     child: SafeArea(
                                       child: AiPanelSide(
                                         bookId: book?.id,

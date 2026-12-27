@@ -49,6 +49,7 @@ class AppTitleBar extends StatelessWidget {
     final scheme = theme.colorScheme;
     final surface = scheme.surfaceContainerLow;
     final ruleColor = spec?.hairline ?? scheme.outlineVariant;
+    final glass = spec?.glass;
     // Android draws its own system status bar; a 40px fake title bar with
     // minimize/maximize/close would be wrong there. Keep only a back
     // affordance when the route has a parent, and the library menu when the
@@ -60,8 +61,10 @@ class AppTitleBar extends StatelessWidget {
         child: Container(
           height: 44,
           decoration: BoxDecoration(
-            color: surface,
-            border: Border(bottom: BorderSide(color: ruleColor)),
+            color: glass?.shellFill ?? surface,
+            border: Border(
+              bottom: BorderSide(color: glass?.shellBorder ?? ruleColor),
+            ),
           ),
           child: Row(
             children: [
@@ -96,8 +99,10 @@ class AppTitleBar extends StatelessWidget {
       key: const Key('title-bar'),
       height: 40,
       decoration: BoxDecoration(
-        color: surface,
-        border: Border(bottom: BorderSide(color: ruleColor)),
+        color: glass?.shellFill ?? surface,
+        border: Border(
+          bottom: BorderSide(color: glass?.shellBorder ?? ruleColor),
+        ),
       ),
       child: Row(
         children: [

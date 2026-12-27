@@ -11,6 +11,7 @@ import 'package:rbwa/data/repositories/reader_repository.dart';
 import 'package:rbwa/features/annotation/models/image_mark.dart';
 import 'package:rbwa/features/annotation/providers/annotation_provider.dart';
 import 'package:rbwa/features/annotation/providers/image_mark_provider.dart';
+import 'package:rbwa/core/widgets/app_glass_surface.dart';
 import 'package:rbwa/features/reader/widgets/overlay_panel.dart';
 import 'package:rbwa/features/reader/widgets/pdf_page_scroll.dart';
 import 'package:rbwa/features/reader/widgets/reader_toolbar.dart';
@@ -101,11 +102,14 @@ void main() {
           find.byKey(const Key('reader-toolbar')),
         );
         final decoration = bar.decoration as BoxDecoration;
-        expect(decoration.color, theme.colorScheme.surfaceContainerLow);
+        expect(
+          decoration.color,
+          spec.glass?.shellFill ?? theme.colorScheme.surfaceContainerLow,
+        );
         final border = decoration.border as Border?;
         expect(border, isNotNull);
         expect(border!.bottom.width, 1);
-        expect(border.bottom.color, spec.hairline);
+        expect(border.bottom.color, spec.glass?.shellBorder ?? spec.hairline);
         expect(tester.takeException(), isNull);
       });
     }
@@ -130,11 +134,15 @@ void main() {
           );
           await tester.pump();
 
-          final panel = tester.widget<Container>(
-            find.byKey(const Key('overlay-panel')),
-          );
-          final decoration = panel.decoration as BoxDecoration;
-          expect(decoration.color, theme.colorScheme.surfaceContainerLow);
+          final panelFinder = find.byKey(const Key('overlay-panel'));
+          if (spec.glass != null) {
+            final surface = tester.widget<AppGlassSurface>(panelFinder);
+            expect(surface.layer, AppGlassLayer.shell);
+          } else {
+            final panel = tester.widget<Container>(panelFinder);
+            final decoration = panel.decoration as BoxDecoration;
+            expect(decoration.color, theme.colorScheme.surfaceContainerLow);
+          }
 
           final divider = tester.widget<Divider>(find.byType(Divider));
           expect(divider.color, spec.hairline);

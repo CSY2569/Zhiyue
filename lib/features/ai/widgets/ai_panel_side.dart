@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
+
 import 'package:rbwa/core/widgets/empty_state.dart';
 import 'package:rbwa/core/widgets/loading_state.dart';
 import 'package:rbwa/features/ai/providers/ai_provider.dart';
@@ -60,12 +62,13 @@ class _AiPanelSideState extends ConsumerState<AiPanelSide> {
               s.streamingThreadId,
             )));
     final theme = Theme.of(context);
+    final glass = theme.extension<SkinSpec>()?.glass;
     // Input is disabled while an answer is streaming (no concurrent sends).
     final inputEnabled = streamingId == null;
     final width = ref.watch(panelLayoutProvider.select((p) => p.aiPanelWidth));
 
     final panel = Material(
-        color: theme.colorScheme.surfaceContainerLow,
+        color: glass != null ? Colors.transparent : theme.colorScheme.surfaceContainerLow,
         child: Column(
           children: [
             // Header

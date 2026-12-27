@@ -97,7 +97,9 @@ void main() {
           appOverlayBorder(context),
         );
         // The overlay colour must come from the theme, not a hardcoded fill.
-        expect(decoration.color, theme.colorScheme.surfaceContainerLow);
+        if (spec.glass == null) {
+          expect(decoration.color, theme.colorScheme.surfaceContainerLow);
+        }
         expect(tester.takeException(), isNull);
       });
 
@@ -335,7 +337,12 @@ void main() {
               )
               .first,
         );
-        expect(material.color, theme.colorScheme.surfaceContainerLow);
+        expect(
+          material.color,
+          theme.extension<SkinSpec>()?.glass != null
+              ? Colors.transparent
+              : theme.colorScheme.surfaceContainerLow,
+        );
         expect(tester.takeException(), isNull);
       });
     }
