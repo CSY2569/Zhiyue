@@ -33,7 +33,7 @@
 - **目标平台**（三条线，共用同一套 `lib/` + `rust/`）：
   - **Windows 桌面**：可构建（2026-11-26 实机验证），与 Linux 线共享同一套代码；对照阅读因缺 RetainPDF 引擎不可用，详见 [`docs/PLATFORMS.md`](docs/PLATFORMS.md)；
   - **Linux 桌面**（Arch / Debian / Ubuntu / Fedora 等，打包与依赖细节见 [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md)）；
-  - **Android arm64**（v1：阅读 + 本地 OCR + 划词 AI + 文本级对照；自动读取物理 DPI，触摸端新书默认宽度适配、单页可横向拖动；规划与包依赖见 android 分支的 `docs/ANDROID_V1_PLAN.md` 与 `docs/ANDROID_PACKAGES.md`）。桌面端的 RetainPDF 版式重排引擎不上移动端。
+  - **Android arm64**（v1：阅读 + 本地 OCR + 划词 AI + 文本级对照；自动读取物理 DPI，触摸端新书默认宽度适配、单页可横向拖动；平板（触屏且宽度 ≥700dp）使用桌面式标题栏、单行阅读工具栏与停止操作约 3 秒后自动隐藏的顶部控件，目录/缩略图/标注/AI 与书库分类栏为悬浮面板，可在设置 → 阅读器关闭自动隐藏；手机保持顶/底双栏；规划与包依赖见 android 分支的 `docs/ANDROID_V1_PLAN.md` 与 `docs/ANDROID_PACKAGES.md`）。桌面端的 RetainPDF 版式重排引擎不上移动端。
 - **零参考**：完全重写，不迁移任何旧代码。
 
 详见 [`docs/README.md`](docs/README.md)（文档导航）、[`docs/PRODUCT.md`](docs/PRODUCT.md)（功能现状）与 [`docs/FEATURES.md`](docs/FEATURES.md)（需求规格）。

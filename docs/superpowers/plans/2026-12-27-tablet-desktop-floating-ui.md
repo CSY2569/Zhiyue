@@ -1,5 +1,8 @@
 # Tablet Desktop-Style Floating UI Implementation Plan
 
+> **Status (2026-12-27):** implemented, synced to `android`, and verified on
+> `25091RP04C`; see the design spec §13 for evidence and artifact hashes.
+>
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development
 > (recommended) or superpowers:executing-plans to implement this plan task-by-task.
 > Steps use checkbox (`- [ ]`) syntax for tracking.
