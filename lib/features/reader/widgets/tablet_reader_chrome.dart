@@ -5,6 +5,7 @@ import 'package:lucide_flutter/lucide_flutter.dart';
 import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/widgets/app_glass_surface.dart';
 import 'package:rbwa/features/reader/providers/viewer_provider.dart';
+import 'package:rbwa/features/reader/widgets/reader_zoom_sheet.dart';
 import 'package:rbwa/features/reader/widgets/reader_toolbar.dart';
 import 'package:rbwa/features/shell/tablet_title_bar_row.dart';
 
@@ -68,7 +69,10 @@ class TabletReaderChrome extends ConsumerWidget {
           padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
           child: titleBar,
         ),
-        const ReaderToolbar(overlay: true),
+        ReaderToolbar(
+          overlay: true,
+          onZoomTap: () => showReaderZoomSheet(context),
+        ),
       ],
     );
 

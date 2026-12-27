@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/theme/reading_theme.dart';
+import 'package:rbwa/core/widgets/app_glass_surface.dart';
 import 'package:rbwa/core/widgets/empty_state.dart';
 import 'package:rbwa/core/widgets/loading_state.dart';
 import 'package:rbwa/core/widgets/panel_resize_handle.dart';
@@ -28,6 +29,7 @@ import 'package:rbwa/features/annotation/widgets/note_popup.dart';
 import 'package:rbwa/features/bilingual/providers/translated_bitmap_cache.dart';
 import 'package:rbwa/features/bilingual/providers/page_translation_provider.dart';
 import 'package:rbwa/features/reader/providers/bitmap_cache.dart';
+import 'package:rbwa/features/reader/providers/reader_chrome_autohide.dart';
 import 'package:rbwa/features/reader/providers/panel_layout.dart';
 import 'package:rbwa/features/reader/providers/reader_tap_provider.dart';
 import 'package:rbwa/features/reader/providers/thumbnail_cache.dart';
@@ -36,6 +38,7 @@ import 'package:rbwa/features/reader/zoom_levels.dart';
 import 'package:rbwa/features/reader/widgets/overlay_panel.dart';
 import 'package:rbwa/features/reader/widgets/pdf_page_scroll.dart';
 import 'package:rbwa/features/reader/widgets/reader_dock_panel.dart';
+import 'package:rbwa/features/reader/widgets/tablet_reader_chrome.dart';
 import 'package:rbwa/features/reader/widgets/sidebars/notes_rail.dart';
 import 'package:rbwa/features/reader/widgets/sidebars/outline_tree.dart';
 import 'package:rbwa/features/reader/widgets/sidebars/thumbnail_rail.dart';
@@ -58,7 +61,8 @@ class ReaderPage extends ConsumerStatefulWidget {
   ConsumerState<ReaderPage> createState() => _ReaderPageState();
 }
 
-class _ReaderPageState extends ConsumerState<ReaderPage> {
+class _ReaderPageState extends ConsumerState<ReaderPage>
+    with WidgetsBindingObserver {
   final _toolbarController = OverlayPortalController();
   final _composerController = OverlayPortalController();
   final _noteController = OverlayPortalController();
@@ -67,6 +71,8 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
   late final ProviderSubscription _viewerSub;
   late final ProviderSubscription _aiSub;
   late final ProviderSubscription _tapSub;
+  late final ProviderSubscription _aiPanelSub;
+  late final ProviderSubscription _sidebarSub;
   late final ProviderSubscription _bookPathSub;
   late final ViewerNotifier _viewerNotifier;
 
@@ -97,6 +103,21 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
   /// the whole screen shows content. The host renders the bars and watches
   /// this notifier; desktop ignores it.
   final ValueNotifier<bool> _chromeVisible = ValueNotifier<bool>(true);
+
+  /// Tablet top-chrome visibility. The tablet branch owns its title bar and
+  /// toolbar, so it cannot use the phone bars' notifier.
+  final ValueNotifier<bool> _tabletChromeVisible = ValueNotifier<bool>(true);
+
+  Timer? _autoHideTicker;
+  Duration _autoHideIdle = Duration.zero;
+  int _activePointers = 0;
+  bool _scrollActive = false;
+  bool _appPaused = false;
+  bool _lastTabletLayout = false;
+  bool _autoHideSyncScheduled = false;
+
+  static const Duration _autoHideDelay = Duration(seconds: 3);
+  static const Duration _autoHideTick = Duration(milliseconds: 250);
 
   /// Set once the compact-width downgrade has run, so the post-frame callback
   /// does not reschedule on every build.
@@ -137,6 +158,28 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
       viewerProvider.select((s) => s.book?.storedPath),
       (prev, next) => _openStoredPath = next,
     );
+    WidgetsBinding.instance.addObserver(this);
+    _aiPanelSub = ref.listenManual(aiProvider.select((s) => s.aiPanelOpen), (
+      prev,
+      next,
+    ) {
+      if (!next || !mounted || !_isTabletLayoutNow) return;
+      final sidebar = ref.read(viewerProvider).openSidebar;
+      if (sidebar != null) {
+        ref.read(viewerProvider.notifier).toggleSidebar(sidebar);
+      }
+      _showTabletChrome();
+    });
+    _sidebarSub = ref.listenManual(viewerProvider.select((s) => s.openSidebar), (
+      prev,
+      next,
+    ) {
+      if (next == null || !mounted || !_isTabletLayoutNow) return;
+      if (ref.read(aiProvider).aiPanelOpen) {
+        ref.read(aiProvider.notifier).togglePanel();
+      }
+      _showTabletChrome();
+    });
     // Open the book on first build. Use post-frame to avoid provider
     // mutation during the build phase. A pending full-text search jump
     // (M6, 3.5.2) overrides the restored progress position.
@@ -151,6 +194,9 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
         ref.read(viewerProvider.notifier).openBook(widget.bookId);
       }
       setState(() => _opening = false);
+      if (_isTabletLayoutNow && ref.read(aiProvider).aiPanelOpen) {
+        ref.read(aiProvider.notifier).togglePanel();
+      }
     });
 
     // Selection state drives the floating overlays (FEATURES 4.2/4.4).
@@ -179,6 +225,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
       viewerProvider.select((s) => (s.book?.id, s.zoom, s.mode, s.currentPage)),
       (prev, next) {
         if (prev != next) {
+          _autoHideIdle = Duration.zero;
           ref.read(selectionProvider.notifier).clear();
           if (prev.$1 != next.$1) {
             ref.read(aiProvider.notifier).selectWindowForBook(next.$1);
@@ -206,14 +253,168 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
 
   /// Phone edge / middle taps.
   void _handleReaderTap(ReaderTapZone zone) {
+    if (_isTabletLayoutNow) _autoHideIdle = Duration.zero;
     switch (zone) {
       case ReaderTapZone.leftEdge:
         ref.read(viewerProvider.notifier).prevPage();
       case ReaderTapZone.rightEdge:
         ref.read(viewerProvider.notifier).nextPage();
       case ReaderTapZone.center:
-        _chromeVisible.value = !_chromeVisible.value;
+        if (!_isTabletLayoutNow) {
+          _chromeVisible.value = !_chromeVisible.value;
+          return;
+        }
+        if (!ref.read(readerChromeAutohideProvider)) return;
+        if (_isAutoHideForced()) return;
+        final route = ModalRoute.of(context);
+        if (route != null && !route.isCurrent) return;
+        if (_appPaused) return;
+        _tabletChromeVisible.value = !_tabletChromeVisible.value;
+        _autoHideIdle = Duration.zero;
     }
+  }
+
+  bool get _isTabletLayoutNow =>
+      PlatformHost.current.touch &&
+      !isCompactWidth(MediaQuery.sizeOf(context).width);
+
+  bool get _readerContentReady {
+    if (_opening) return false;
+    final viewer = ref.read(viewerProvider);
+    return !viewer.loading && viewer.error == null;
+  }
+
+  bool _isAutoHideForced() {
+    final viewer = ref.read(viewerProvider);
+    return viewer.openSidebar != null ||
+        ref.read(aiProvider).aiPanelOpen ||
+        ref.read(markToolProvider).tool != null;
+  }
+
+  bool _isAutoHidePaused() {
+    if (!_readerContentReady) return true;
+    if (_activePointers > 0) return true;
+    if (_scrollActive) return true;
+    if (_appPaused) return true;
+    if (_isAutoHideForced()) return true;
+    final selection = ref.read(selectionProvider);
+    if (selection.selection != null ||
+        selection.toolbarAnchor != null ||
+        selection.composerPos != null ||
+        selection.noteTargetId != null) {
+      return true;
+    }
+    final route = ModalRoute.of(context);
+    return route != null && !route.isCurrent;
+  }
+
+  void _onTabletPointerDown() {
+    _activePointers++;
+    _autoHideIdle = Duration.zero;
+  }
+
+  void _onTabletPointerUp() {
+    if (_activePointers > 0) _activePointers--;
+    _autoHideIdle = Duration.zero;
+  }
+
+  void _showTabletChrome() {
+    if (!_isTabletLayoutNow) return;
+    _autoHideIdle = Duration.zero;
+    if (!_tabletChromeVisible.value) _tabletChromeVisible.value = true;
+  }
+
+  void _hideTabletChrome() {
+    if (!_isTabletLayoutNow) return;
+    if (!ref.read(readerChromeAutohideProvider)) return;
+    if (_isAutoHideForced()) return;
+    _autoHideIdle = Duration.zero;
+    _tabletChromeVisible.value = false;
+  }
+
+  void _scheduleAutoHideSync() {
+    if (_autoHideSyncScheduled) return;
+    _autoHideSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _autoHideSyncScheduled = false;
+      if (!mounted) return;
+      _syncAutoHideTicker();
+    });
+  }
+
+  void _startAutoHideTicker() {
+    if (_autoHideTicker != null) return;
+    _autoHideTicker = Timer.periodic(_autoHideTick, (_) => _onAutoHideTick());
+  }
+
+  void _stopAutoHideTicker() {
+    _autoHideTicker?.cancel();
+    _autoHideTicker = null;
+    _autoHideIdle = Duration.zero;
+  }
+
+  void _syncAutoHideTicker() {
+    if (!mounted) return;
+    final tablet = _isTabletLayoutNow;
+    final autoHide = ref.read(readerChromeAutohideProvider);
+    if (tablet != _lastTabletLayout) {
+      _lastTabletLayout = tablet;
+      _autoHideIdle = Duration.zero;
+      if (tablet) {
+        _tabletChromeVisible.value = true;
+      } else {
+        _chromeVisible.value = true;
+      }
+    }
+    if (tablet) {
+      final viewer = ref.read(viewerProvider);
+      if (viewer.openSidebar != null && ref.read(aiProvider).aiPanelOpen) {
+        ref.read(viewerProvider.notifier).toggleSidebar(viewer.openSidebar!);
+      }
+    }
+    if (!tablet || !autoHide) {
+      _stopAutoHideTicker();
+      if (tablet && !_tabletChromeVisible.value) {
+        _tabletChromeVisible.value = true;
+      }
+      return;
+    }
+    _startAutoHideTicker();
+  }
+
+  void _onAutoHideTick() {
+    if (!mounted || !_isTabletLayoutNow) return;
+    if (!ref.read(readerChromeAutohideProvider)) {
+      if (!_tabletChromeVisible.value) _tabletChromeVisible.value = true;
+      return;
+    }
+    if (!_readerContentReady) {
+      _autoHideIdle = Duration.zero;
+      return;
+    }
+    if (_isAutoHideForced()) {
+      if (!_tabletChromeVisible.value) _tabletChromeVisible.value = true;
+      _autoHideIdle = Duration.zero;
+      return;
+    }
+    if (!_tabletChromeVisible.value) return;
+    if (_isAutoHidePaused()) {
+      _autoHideIdle = Duration.zero;
+      return;
+    }
+    _autoHideIdle += _autoHideTick;
+    if (_autoHideIdle >= _autoHideDelay) {
+      _autoHideIdle = Duration.zero;
+      _tabletChromeVisible.value = false;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final paused = state != AppLifecycleState.resumed;
+    if (paused == _appPaused) return;
+    _appPaused = paused;
+    _autoHideIdle = Duration.zero;
   }
 
   void _setVisible(OverlayPortalController c, bool show) {
@@ -283,6 +484,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     // Leave reading mode (restore system bars / allow the screen to sleep).
     PlatformHost.current.readerExited();
     // Release the reader's resident memory (references captured in initState
@@ -303,12 +505,16 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
       }
       unawaited(_readerRepo.releaseOcrEngine());
     } catch (_) {}
+    _stopAutoHideTicker();
     _chromeVisible.dispose();
+    _tabletChromeVisible.dispose();
     _selectionSub.close();
     _viewerSub.close();
     _aiSub.close();
     _tapSub.close();
     _bookPathSub.close();
+    _aiPanelSub.close();
+    _sidebarSub.close();
     super.dispose();
   }
 
@@ -361,6 +567,8 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(viewerProvider);
+    final autoHide = ref.watch(readerChromeAutohideProvider);
+    _scheduleAutoHideSync();
     final theme = Theme.of(context);
     final glass = theme.extension<SkinSpec>()?.glass;
     final palette = theme.extension<ReadingPalette>();
@@ -406,11 +614,14 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
       );
     }
 
-    final bars = PlatformHost.current.readerBars(
-      context,
-      ref,
-      visibility: _chromeVisible,
-    );
+    final tablet = _isTabletLayoutNow;
+    final ({Widget? top, Widget? bottom}) bars = tablet
+        ? (top: null, bottom: null)
+        : PlatformHost.current.readerBars(
+            context,
+            ref,
+            visibility: _chromeVisible,
+          );
 
     return PopScope(
       // Android back button: close transient UI before leaving the reader.
@@ -442,6 +653,15 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
                   Expanded(
                     child: LayoutBuilder(
                       builder: (context, constraints) {
+                        if (tablet) {
+                          return _buildTabletLayout(
+                            context,
+                            state,
+                            aiOpen: aiOpen,
+                            translateOpen: translateOpen,
+                            autoHide: autoHide,
+                          );
+                        }
                         // Phones: panels are full-surface overlays, so the
                         // reading area never gets squeezed to a sliver.
                         if (isCompactWidth(
@@ -578,6 +798,214 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
     );
   }
 
+  /// Tablet reader layout: either the auto-hidden floating top chrome over a
+  /// full-height reading surface, or the docked desktop-style chrome above it.
+  ///
+  /// The phone and desktop branches never call this; they keep their existing
+  /// bars / docked panels.
+  Widget _buildTabletLayout(
+    BuildContext context,
+    ViewerState state, {
+    required bool aiOpen,
+    required bool translateOpen,
+    required bool autoHide,
+  }) {
+    final markActive = ref.watch(
+      markToolProvider.select((s) => s.tool != null),
+    );
+    final panelOpen = state.openSidebar != null || aiOpen;
+    final forcedVisible = panelOpen || markActive;
+    final content = translateOpen
+        ? _buildSplitContent(context, state)
+        : _buildContent(context, state);
+    final chrome = TabletReaderChrome(
+      onBack: () => navigateBack(GoRouter.of(context)),
+      onHide: _hideTabletChrome,
+      showHide: autoHide && !forcedVisible,
+    );
+
+    final Widget layout;
+    if (autoHide) {
+      final topInset = MediaQuery.paddingOf(context).top + 44 + 48;
+      layout = Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned.fill(child: content),
+          if (panelOpen)
+            Positioned.fill(
+              top: topInset,
+              child: _buildTabletPanelLayer(
+                context,
+                state,
+                aiOpen: aiOpen,
+              ),
+            ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _tabletChromeVisible,
+              child: chrome,
+              builder: (context, visible, child) {
+                final reduceMotion = MediaQuery.of(context).disableAnimations;
+                final duration = reduceMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 180);
+                return IgnorePointer(
+                  key: const Key('tablet-reader-chrome-overlay'),
+                  ignoring: !visible,
+                  child: ExcludeSemantics(
+                    excluding: !visible,
+                    child: ExcludeFocus(
+                      excluding: !visible,
+                      child: AnimatedSlide(
+                        offset: visible ? Offset.zero : const Offset(0, -1),
+                        duration: duration,
+                        curve: Curves.easeOutCubic,
+                        child: AnimatedOpacity(
+                          opacity: visible ? 1 : 0,
+                          duration: duration,
+                          curve: Curves.easeOut,
+                          child: child,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      );
+    } else {
+      layout = Column(
+        children: [
+          chrome,
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned.fill(child: content),
+                if (panelOpen)
+                  Positioned.fill(
+                    child: _buildTabletPanelLayer(
+                      context,
+                      state,
+                      aiOpen: aiOpen,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    return SizedBox.expand(
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => _onTabletPointerDown(),
+        onPointerUp: (_) => _onTabletPointerUp(),
+        onPointerCancel: (_) => _onTabletPointerUp(),
+        child: layout,
+      ),
+    );
+  }
+
+  /// Modal scrim + one floating panel (left sidebar or right AI) for the
+  /// tablet reader. The top chrome is outside this layer and stays interactive.
+  Widget _buildTabletPanelLayer(
+    BuildContext context,
+    ViewerState state, {
+    required bool aiOpen,
+  }) {
+    final theme = Theme.of(context);
+    final spec = theme.extension<SkinSpec>();
+    final panelLayout = ref.watch(panelLayoutProvider);
+    final sidebarType = state.openSidebar;
+    final leftSidebar = aiOpen ? null : sidebarType;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+
+    void closePanel() {
+      if (aiOpen) {
+        ref.read(aiProvider.notifier).togglePanel();
+      } else if (leftSidebar != null) {
+        ref.read(viewerProvider.notifier).toggleSidebar(leftSidebar);
+      }
+    }
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ModalBarrier(
+          dismissible: true,
+          onDismiss: closePanel,
+          color: theme.colorScheme.scrim.withValues(alpha: 0.32),
+        ),
+        if (leftSidebar != null)
+          Positioned(
+            left: 12,
+            top: 12,
+            bottom: 12 + bottomInset,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: panelLayout.widthFor(leftSidebar),
+                  child: OverlayPanel(
+                    floating: true,
+                    title: _sidebarTitle(leftSidebar),
+                    onClose: closePanel,
+                    child: _buildSidebar(state),
+                  ),
+                ),
+                PanelResizeHandle(
+                  onResize: (dx) => ref
+                      .read(panelLayoutProvider.notifier)
+                      .resizeSidebar(leftSidebar, dx),
+                  onResizeEnd: () =>
+                      ref.read(panelLayoutProvider.notifier).commit(),
+                ),
+              ],
+            ),
+          ),
+        if (aiOpen)
+          Positioned(
+            right: 12,
+            top: 12,
+            bottom: 12 + bottomInset,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PanelResizeHandle(
+                  onResize: (dx) => ref
+                      .read(panelLayoutProvider.notifier)
+                      .resizeAiPanel(-dx),
+                  onResizeEnd: () =>
+                      ref.read(panelLayoutProvider.notifier).commit(),
+                ),
+                SizedBox(
+                  width: panelLayout.aiPanelWidth,
+                  child: AppGlassSurface(
+                    layer: AppGlassLayer.shell,
+                    radius: spec?.panelRadius,
+                    blur: true,
+                    child: AiPanelSide(
+                      bookId: state.book?.id,
+                      bookTitle: state.book?.title,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
   /// Whether the back button should first dismiss something inside the reader.
   bool _hasTransientUi(
     ViewerState state,
@@ -691,6 +1119,13 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
     // floating toolbar anchor no longer matches the content on screen.
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
+        if (notification is ScrollStartNotification) {
+          _scrollActive = true;
+        } else if (notification is ScrollEndNotification) {
+          _scrollActive = false;
+        }
+        // Any page scroll or page flip counts as reader activity.
+        _autoHideIdle = Duration.zero;
         final sel = ref.read(selectionProvider);
         if (sel.selection != null || sel.toolbarAnchor != null) {
           ref.read(selectionProvider.notifier).clear();
