@@ -5,6 +5,13 @@
 >
 > 前序规格：[`2026-12-26-physical-dpi-zoom-design.md`](2026-12-26-physical-dpi-zoom-design.md)
 > 该规格的 Linux/Windows 桌面实现不变；Android 当时明确不动的边界由本规格接续。
+>
+> **后续变更（2026-12-27）**：平板桌面式隐藏/悬浮 UI（
+> [`2026-12-27-tablet-desktop-floating-ui-design.md`](2026-12-27-tablet-desktop-floating-ui-design.md)）
+> 把宽度 ≥700dp 的 Android 平板改为桌面式标题栏、单行阅读工具栏与悬浮侧栏。
+> 因此本规格中“打开侧栏会压缩阅读区并触发 fitToWidth 重算”的宽屏平板行为被取代：
+> 平板侧栏打开后覆盖在阅读页上，阅读区宽度不变；对照阅读仍占用内容宽度。手机与
+> 桌面行为、以及本规格的手机触控规则继续有效。
 
 ## 1. 范围与目标
 

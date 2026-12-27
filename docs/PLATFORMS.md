@@ -58,11 +58,11 @@ bash scripts/sync-from-main.sh main
 
 ## 4. PlatformHost 抽象
 
-所有平台差异走 `lib/platform/platform_host.dart`（接口 18 个成员，全部有默认实现，默认 `DesktopPlatformHost`）：
+所有平台差异走 `lib/platform/platform_host.dart`（接口 19 个成员，全部有默认实现，默认 `DesktopPlatformHost`）：
 
 | 分类 | 方法 |
 |---|---|
-| 能力探测 | `touch`、`phoneLayout(w)`、`compactUi(w)`、`needsModelInstall` |
+| 能力探测 | `touch`、`phoneLayout(w)`、`tabletLayout(w)`、`compactUi(w)`、`needsModelInstall` |
 | 显示与物理 DPI | `currentMonitorMetrics()`、`listenForDisplayChanges(onChanged)` |
 | 启动链路 | `prepareWindow()`、`initCore()`、`attachLifecycle(container)`、`ensureModels(onProgress)`、`wrapApp(child)`、`takeIncomingFiles()` |
 | 阅读器差异 | `translatedPane(bookId)`、`readerBars(...)`、`wrapReadingSurface(...)`、`readerEntered()` / `readerExited()`、`handleReaderKey(...)` |
@@ -78,6 +78,7 @@ bash scripts/sync-from-main.sh main
 | 判断 | 语义 | 用途 |
 |---|---|---|
 | `phoneLayout(width)` | `touch && width < 700` | 抽屉侧栏、双栏 chrome、单栏对照 |
+| `tabletLayout(width)` | `touch && width >= 700` | 桌面式标题栏、单行阅读工具栏、悬浮侧栏/分类栏 |
 | `compactUi(width)` | `touch \|\| width < 700` | 工具条 / 卡片 / 输入框改为紧凑堆叠 |
 
 > 历史上这两个语义曾被错误合并，导致 **776dp 平板**（触摸但宽度够）退化成手机布局——书库丢了常驻导航栏换成抽屉。已修复并有 `test/platform_host_test.dart` 守卫。
@@ -93,7 +94,7 @@ bash scripts/sync-from-main.sh main
 | pdfium | bundle 内 `lib/` | `nativeLibraryDir`，由 Kotlin 提供 |
 | OCR 模型 | 安装包内 `models/` 直接用 | 首次启动从 assets 复制 ~210MB（带进度界面） |
 | 内存压力 | 无（靠字节预算 LRU） | `onTrimMemory` → 清位图缓存 |
-| 阅读器 chrome | 单行 32dp 工具条 | 顶部返回+书名+页码，底部 5 项操作栏，中部点按隐藏 |
+| 阅读器 chrome | 单行 32dp 工具条 | 手机：顶部返回+书名+页码，底部 5 项操作栏，中部点按隐藏；平板：标题栏 + 桌面同款单行工具栏，默认自动隐藏 |
 | 对照阅读 | RetainPDF 版式保留 PDF（左右各半） | 文本级译文列，原文/译文分段切换 |
 | 缩放 | Ctrl+滚轮 | 双指捏合 + 双击空白 100%/200%；双击文字选词 |
 | 初始缩放 | 100%（实际纸张大小） | 无进度新书默认按阅读区宽度适配（左右各至少 5 逻辑像素）；有进度按已保存值，手动缩放或切出单页后退出适配 |
