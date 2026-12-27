@@ -422,6 +422,46 @@ void main() {
     expect(doubleTapReaderZoom(1.6), 1.0);
     expect(doubleTapReaderZoom(4.0), 1.0);
   });
+
+  test('opening the same book waits for the previous close', () async {
+    final reader = _BlockingCloseReaderRepository();
+    final container = ProviderContainer(overrides: [
+      readerRepositoryProvider.overrideWithValue(reader),
+      libraryRepositoryProvider
+          .overrideWithValue(FakeLibraryRepository(book: _book(BookType.pdf))),
+      seededDisplayCalibration(k: 1.0),
+    ]);
+    addTearDown(container.dispose);
+
+    final notifier = container.read(viewerProvider.notifier);
+    await notifier.openBook(1);
+    expect(reader.opened, ['/data/doc.pdf']);
+
+    // A closing reader's dispose starts this close as it leaves the route.
+    // The next open of the same path must not race ahead of it.
+    final close = notifier.closeDocument('/data/doc.pdf');
+    final reopen = notifier.openBook(1);
+    await Future<void>.delayed(Duration.zero);
+    expect(
+      reader.opened,
+      ['/data/doc.pdf'],
+      reason: 'open must not start while the previous document is closing',
+    );
+
+    reader.closeGate.complete();
+    await reopen;
+    await close;
+
+    expect(reader.opened, ['/data/doc.pdf', '/data/doc.pdf']);
+    expect(reader.events, [
+      'open:/data/doc.pdf',
+      'close-start:/data/doc.pdf',
+      'close-done:/data/doc.pdf',
+      'open:/data/doc.pdf',
+    ]);
+    expect(container.read(viewerProvider).book?.id, 1);
+    expect(container.read(viewerProvider).pageCount, 3);
+  });
 }
 
 /// A host that reports touch input, without any platform channels.
@@ -482,5 +522,33 @@ class _SlowReaderRepository extends FakeReaderRepository {
   Future<rust.OpenBookResult> openBook(String storedPath) async {
     if (storedPath == '/data/doc1.pdf') await _gate.future;
     return super.openBook(storedPath);
+  }
+}
+
+/// Reader fake whose close stays in flight until the test releases it.
+class _BlockingCloseReaderRepository extends FakeReaderRepository {
+  _BlockingCloseReaderRepository()
+      : super(
+          openBookResult: const rust.OpenBookResult(
+            pageCount: 3,
+            hasOutline: false,
+            error: null,
+          ),
+        );
+
+  final closeGate = Completer<void>();
+  final events = <String>[];
+
+  @override
+  Future<rust.OpenBookResult> openBook(String storedPath) async {
+    events.add('open:$storedPath');
+    return super.openBook(storedPath);
+  }
+
+  @override
+  Future<void> closeBook(String storedPath) async {
+    events.add('close-start:$storedPath');
+    await closeGate.future;
+    events.add('close-done:$storedPath');
   }
 }
