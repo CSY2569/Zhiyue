@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
@@ -8,6 +10,20 @@ import 'package:rbwa/features/reader/providers/viewer_provider.dart';
 import 'package:rbwa/features/reader/widgets/reader_zoom_sheet.dart';
 import 'package:rbwa/features/reader/widgets/reader_toolbar.dart';
 import 'package:rbwa/features/shell/tablet_title_bar_row.dart';
+
+/// Minimum top inset for the immersive tablet reader chrome. Even when the
+/// system bars are hidden, edge-to-edge Android keeps a status-bar gesture
+/// region above the app; without a small inset the title-bar actions sit in
+/// that region and only their bottom edge is tappable.
+const double tabletReaderTopInsetMin = 16;
+
+double tabletReaderTopInset(BuildContext context) {
+  final view = math.max(
+    MediaQuery.paddingOf(context).top,
+    MediaQuery.viewPaddingOf(context).top,
+  );
+  return math.max(view, tabletReaderTopInsetMin);
+}
 
 /// Tablet reading chrome: a 44dp desktop-style title bar above the shared
 /// single-row [ReaderToolbar], wrapped in one glass/chrome surface.
@@ -66,7 +82,7 @@ class TabletReaderChrome extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+          padding: EdgeInsets.only(top: tabletReaderTopInset(context)),
           child: titleBar,
         ),
         ReaderToolbar(

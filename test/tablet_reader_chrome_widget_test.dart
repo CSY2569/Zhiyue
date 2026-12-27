@@ -69,6 +69,11 @@ void main() {
     expect(find.byTooltip('返回书库'), findsOneWidget);
     expect(find.byTooltip('收起界面'), findsOneWidget);
     expect(find.byKey(const Key('tablet-reader-chrome')), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byTooltip('返回书库')).dy,
+      greaterThanOrEqualTo(16),
+      reason: 'immersive title-bar actions stay below the top gesture region',
+    );
 
     await tester.tap(find.byTooltip('收起界面'));
     expect(hides, 1);
