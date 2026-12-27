@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
-import 'package:rbwa/core/layout_breakpoints.dart';
 import 'package:rbwa/features/reader/providers/reader_chrome_autohide.dart';
 import 'package:rbwa/features/reader/providers/display_calibration.dart';
 import 'package:rbwa/features/reader/providers/outline_settings.dart';
@@ -42,8 +41,9 @@ class _ReaderSectionState extends ConsumerState<ReaderSection> {
 
   @override
   Widget build(BuildContext context) {
-    final tablet = PlatformHost.current.touch &&
-        !isCompactWidth(MediaQuery.sizeOf(context).width);
+    final tablet = PlatformHost.current.tabletLayout(
+      MediaQuery.sizeOf(context).width,
+    );
     return SettingsSection(
       title: '阅读器',
       icon: LucideIcons.bookOpenText,

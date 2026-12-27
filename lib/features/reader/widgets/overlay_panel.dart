@@ -52,25 +52,14 @@ class OverlayPanel extends StatelessWidget {
         Expanded(child: child),
       ],
     );
-    if (floating) {
+    if (floating || spec?.glass != null) {
       return AppGlassSurface(
         key: const Key('overlay-panel'),
         layer: AppGlassLayer.shell,
-        radius: spec?.panelRadius,
+        radius: floating ? spec?.panelRadius : 0,
         blur: true,
-        border: true,
-        shadow: true,
-        child: Material(type: MaterialType.transparency, child: body),
-      );
-    }
-    if (spec?.glass != null) {
-      return AppGlassSurface(
-        key: const Key('overlay-panel'),
-        layer: AppGlassLayer.shell,
-        radius: 0,
-        blur: true,
-        border: false,
-        shadow: false,
+        border: floating,
+        shadow: floating,
         child: Material(type: MaterialType.transparency, child: body),
       );
     }
