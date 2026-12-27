@@ -22,13 +22,14 @@ lib/data/repositories/text_translation_repository.dart
 
 # --- Android-only platform plumbing ---------------------------------------
 lib/core/platform/refresh_rate.dart
-lib/core/platform/platform_bridge.dart
+lib/core/platform/platform.dart
 
 # --- Android-only tests ---------------------------------------------------
 test/phone_layout_test.dart
 test/reader_tap_test.dart
 test/text_translation_test.dart
 test/refresh_rate_test.dart
+test/android_display_metrics_test.dart
 
 # --- Android docs ---------------------------------------------------------
 docs/ANDROID_V1_PLAN.md

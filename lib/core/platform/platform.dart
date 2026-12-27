@@ -155,6 +155,19 @@ class PlatformBridge {
     return info?['nativeLibraryDir'] as String?;
   }
 
+  /// Current display logical and physical geometry (Android only).
+  static Future<Map<String, Object?>?> displayMetrics() async {
+    if (!_android) return null;
+    try {
+      final info = await _system.invokeMethod<Map>('displayMetrics');
+      return info?.cast<String, Object?>();
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   /// Device facts for OCR sizing / cache budgeting (Android only).
   static Future<Map<String, Object?>?> systemInfo() async {
     if (!_android) return null;

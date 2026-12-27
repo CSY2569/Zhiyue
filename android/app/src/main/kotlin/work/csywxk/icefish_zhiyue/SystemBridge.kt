@@ -9,6 +9,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Parcelable
 import android.provider.OpenableColumns
+import android.util.DisplayMetrics
+import android.view.Display
+import android.view.Surface
 import android.view.WindowManager
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
@@ -25,6 +28,8 @@ import java.io.File
  *  - `onTrimMemory`: forwarded to Dart so page bitmap caches can be dropped
  *    before the OS kills the process.
  *  - `setKeepScreenOn`: keeps the display awake while reading.
+ *  - `displayMetrics`: the active display's logical geometry and physical
+ *    panel size for physical-paper calibration.
  *  - `takeIncomingFiles`: files delivered by ACTION_VIEW / ACTION_SEND,
  *    copied into the app cache dir by [captureIntent].
  */
@@ -98,6 +103,14 @@ class SystemBridge(
                     }
                     result.success(true)
                 }
+                "displayMetrics" -> {
+                    val metrics = try {
+                        displayMetricsMap()
+                    } catch (_: Throwable) {
+                        emptyMap<String, Any?>()
+                    }
+                    result.success(metrics)
+                }
                 "takeIncomingFiles" -> {
                     val files = pendingIncoming.toList()
                     pendingIncoming.clear()
@@ -110,6 +123,55 @@ class SystemBridge(
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun currentDisplay(): Display? {
+        val act = activity ?: return null
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            act.display
+        } else {
+            @Suppress("DEPRECATION")
+            act.windowManager.defaultDisplay
+        }
+    }
+
+    /**
+     * Logical and physical geometry of the display hosting this activity.
+     *
+     * `getRealMetrics` describes the full display in its current rotation.
+     * `xdpi`/`ydpi` are the panel's axis densities, so swap them for 90/270
+     * degrees before pairing them with the current width/height.
+     */
+    private fun displayMetricsMap(): Map<String, Any?> {
+        val display = currentDisplay() ?: return emptyMap()
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        display.getRealMetrics(metrics)
+        val density = metrics.density.toDouble()
+        if (!density.isFinite() ||
+            density <= 0.0 ||
+            metrics.widthPixels <= 0 ||
+            metrics.heightPixels <= 0
+        ) {
+            return emptyMap()
+        }
+        val rotated = display.rotation == Surface.ROTATION_90 ||
+            display.rotation == Surface.ROTATION_270
+        val widthDpi = (if (rotated) metrics.ydpi else metrics.xdpi).toDouble()
+        val heightDpi = (if (rotated) metrics.xdpi else metrics.ydpi).toDouble()
+        val result = mutableMapOf<String, Any?>(
+            "logicalWidth" to metrics.widthPixels / density,
+            "logicalHeight" to metrics.heightPixels / density,
+            "manufacturer" to Build.MANUFACTURER,
+            "model" to Build.MODEL,
+        )
+        if (widthDpi.isFinite() && widthDpi > 0.0) {
+            result["physicalWidthMm"] = metrics.widthPixels / widthDpi * 25.4
+        }
+        if (heightDpi.isFinite() && heightDpi > 0.0) {
+            result["physicalHeightMm"] = metrics.heightPixels / heightDpi * 25.4
+        }
+        return result
     }
 
     private fun infoMap(): Map<String, Any?> {

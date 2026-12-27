@@ -9,6 +9,7 @@ import 'package:rbwa/features/reader/providers/bitmap_cache.dart';
 import 'package:rbwa/features/bilingual/widgets/translated_text_column.dart';
 import 'package:rbwa/features/reader/providers/viewer_provider.dart';
 import 'package:rbwa/features/reader/widgets/phone_reader_chrome.dart';
+import 'package:rbwa/platform/display_metrics.dart';
 import 'package:rbwa/platform/platform_host.dart';
 import 'package:rbwa/src/rust/api.dart' as rust;
 
@@ -35,6 +36,13 @@ class AndroidPlatformHost extends PlatformHost {
     // also where the channel bridge arms itself: `initCore()` reads
     // `filesDir` through it, and every method is a no-op until `init` ran.
     PlatformBridge.init();
+  }
+
+  @override
+  Future<MonitorMetrics?> currentMonitorMetrics() async {
+    final info = await PlatformBridge.displayMetrics();
+    if (info == null) return null;
+    return MonitorMetrics.fromPlatformMap(info);
   }
 
   @override
@@ -87,6 +95,13 @@ class AndroidPlatformHost extends PlatformHost {
         PaintingBinding.instance.imageCache.clearLiveImages();
       }
     });
+  }
+
+  @override
+  void listenForDisplayChanges(VoidCallback onChanged) {
+    WidgetsBinding.instance.addObserver(
+      _AndroidDisplayChangeObserver(onChanged),
+    );
   }
 
   @override
@@ -227,5 +242,39 @@ class _TouchZoomSurface extends StatelessWidget {
       onDoubleTap: gestures.onDoubleTap,
       child: child,
     );
+  }
+}
+
+/// Refreshes calibration when the window's display metrics actually change
+/// (rotation, density, external display). Metrics-only changes such as a
+/// keyboard opening do not alter the view's physical size/DPR and are ignored.
+class _AndroidDisplayChangeObserver with WidgetsBindingObserver {
+  _AndroidDisplayChangeObserver(this._onChanged);
+
+  final VoidCallback _onChanged;
+  double? _lastWidth;
+  double? _lastHeight;
+  double? _lastDpr;
+
+  @override
+  void didChangeMetrics() {
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    if (views.isEmpty) return;
+    final view = views.first;
+    final width = view.physicalSize.width;
+    final height = view.physicalSize.height;
+    final dpr = view.devicePixelRatio;
+    if (width == _lastWidth && height == _lastHeight && dpr == _lastDpr) {
+      return;
+    }
+    _lastWidth = width;
+    _lastHeight = height;
+    _lastDpr = dpr;
+    _onChanged();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _onChanged();
   }
 }
