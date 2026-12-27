@@ -58,11 +58,12 @@ bash scripts/sync-from-main.sh main
 
 ## 4. PlatformHost 抽象
 
-所有平台差异走 `lib/platform/platform_host.dart`（接口 15 个方法，全部有默认实现，默认 `DesktopPlatformHost`）：
+所有平台差异走 `lib/platform/platform_host.dart`（接口 18 个成员，全部有默认实现，默认 `DesktopPlatformHost`）：
 
 | 分类 | 方法 |
 |---|---|
 | 能力探测 | `touch`、`phoneLayout(w)`、`compactUi(w)`、`needsModelInstall` |
+| 显示与物理 DPI | `currentMonitorMetrics()`、`listenForDisplayChanges(onChanged)` |
 | 启动链路 | `prepareWindow()`、`initCore()`、`attachLifecycle(container)`、`ensureModels(onProgress)`、`wrapApp(child)`、`takeIncomingFiles()` |
 | 阅读器差异 | `translatedPane(bookId)`、`readerBars(...)`、`wrapReadingSurface(...)`、`readerEntered()` / `readerExited()`、`handleReaderKey(...)` |
 
@@ -94,11 +95,14 @@ bash scripts/sync-from-main.sh main
 | 内存压力 | 无（靠字节预算 LRU） | `onTrimMemory` → 清位图缓存 |
 | 阅读器 chrome | 单行 32dp 工具条 | 顶部返回+书名+页码，底部 5 项操作栏，中部点按隐藏 |
 | 对照阅读 | RetainPDF 版式保留 PDF（左右各半） | 文本级译文列，原文/译文分段切换 |
-| 缩放 | Ctrl+滚轮 | 双指捏合 + 双击 1.2/2.0 |
+| 缩放 | Ctrl+滚轮 | 双指捏合 + 双击空白 100%/200%；双击文字选词 |
+| 初始缩放 | 100%（实际纸张大小） | 无进度新书默认按阅读区宽度适配（左右各至少 5 逻辑像素）；有进度按已保存值，手动缩放或切出单页后退出适配 |
+| 单页横向内容 | 居中裁切 | 内容宽于视口时可横向拖动 |
+| 物理 DPI | 自动读取当前显示器，可手动 A4 校准 | 自动读取当前显示器（`DisplayMetrics`），读取失败回退 96 逻辑 PPI，可手动 A4 校准 |
 | 翻页 | 滚轮 / 工具条 / 翻页键 | 边缘点按 / 音量键 / 底部栏 |
 | 刷新率 | 不干预 | 活动时最高档，静置 900ms 降到 30Hz |
 | 触觉反馈 | 空转 | tap / select / success / warning 四档 |
-| 外部文件 | 无 | ACTION_VIEW / ACTION_SEND 导入 |
+| 外部文件 | 无 | ACTION_VIEW / ACTION_SEND 导入；应用运行中经 onNewIntent + resume 导入，文件 URI 不交给 Flutter 深链处理 |
 | 翻译 | RetainPDF 内置引擎（整本） | 块级 LLM 翻译（无 AGPL 负担） |
 
 ---
@@ -148,4 +152,5 @@ dev 与 release 两个 profile）。
 **已知限制**：
 - **对照阅读在 Windows 上不可用**：RetainPDF 引擎是随包分发的 Linux CPython 环境，Windows 侧没有；调用会返回「引擎未找到」。
 - OCR 模型不随构建注入，需单独下载。
+- 物理 DPI 自动读取不在本轮 Windows 范围：以 96 PPI 估算并可在设置中手动校准。
 - 不要在纯 SSH 会话里验证 UI：没有交互式桌面时 Flutter 拿不到 GPU 上下文（EGL/SwapChain 报错），核心逻辑仍会正常跑，但界面不显示。实机验收要在 VM 桌面里点。
