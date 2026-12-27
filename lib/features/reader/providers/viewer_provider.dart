@@ -15,6 +15,16 @@ import 'package:rbwa/src/rust/models/progress.dart';
 /// lists both text-layer marks and image-layer marks (FEATURES 4.5.1 / 5.5).
 enum SidebarType { thumbnails, outline, annotations }
 
+/// Display title for a reader sidebar, shared by the phone full-surface
+/// overlay and the tablet floating panel.
+extension SidebarTypeTitle on SidebarType {
+  String get title => switch (this) {
+        SidebarType.thumbnails => '缩略图',
+        SidebarType.outline => '目录',
+        SidebarType.annotations => '标注',
+      };
+}
+
 /// Immutable snapshot of the reader's state (FEATURES §3).
 class ViewerState {
   final Book? book;

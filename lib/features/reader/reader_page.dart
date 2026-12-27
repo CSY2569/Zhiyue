@@ -9,7 +9,6 @@ import 'package:go_router/go_router.dart';
 
 import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/theme/reading_theme.dart';
-import 'package:rbwa/core/widgets/app_glass_surface.dart';
 import 'package:rbwa/core/widgets/empty_state.dart';
 import 'package:rbwa/core/widgets/loading_state.dart';
 import 'package:rbwa/core/widgets/panel_resize_handle.dart';
@@ -38,30 +37,12 @@ import 'package:rbwa/features/reader/zoom_levels.dart';
 import 'package:rbwa/features/reader/widgets/overlay_panel.dart';
 import 'package:rbwa/features/reader/widgets/pdf_page_scroll.dart';
 import 'package:rbwa/features/reader/widgets/reader_dock_panel.dart';
-import 'package:rbwa/features/reader/widgets/tablet_reader_chrome.dart';
+import 'package:rbwa/features/reader/widgets/tablet_reader_layout.dart';
 import 'package:rbwa/features/reader/widgets/sidebars/notes_rail.dart';
 import 'package:rbwa/features/reader/widgets/sidebars/outline_tree.dart';
 import 'package:rbwa/features/reader/widgets/sidebars/thumbnail_rail.dart';
 import 'package:rbwa/features/search/providers/search_providers.dart';
 import 'package:rbwa/src/rust/models/progress.dart' show ViewMode;
-
-enum _TabletPanelSide { left, right }
-
-/// A keyed panel child handed to [AnimatedSwitcher]. It carries the edge so
-/// the transition can slide the panel in from the correct side.
-class _TabletPanelTransition extends StatelessWidget {
-  const _TabletPanelTransition({
-    super.key,
-    required this.side,
-    required this.child,
-  });
-
-  final _TabletPanelSide side;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => child;
-}
 
 /// Reader page (FEATURES §3 + §4 + §6).
 ///
@@ -145,8 +126,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
   /// from `isCompactWidth` alone -- a narrow desktop window keeps the desktop
   /// chrome.
   bool _compactPhone(BuildContext context) =>
-      PlatformHost.current.touch &&
-      isCompactWidth(MediaQuery.sizeOf(context).width);
+      PlatformHost.current.phoneLayout(MediaQuery.sizeOf(context).width);
 
   /// Two pages side by side do not fit a phone (each would be ~170dp wide).
   /// Progress restored from a tablet/desktop session can carry a double-page
@@ -293,8 +273,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
   }
 
   bool get _isTabletLayoutNow =>
-      PlatformHost.current.touch &&
-      !isCompactWidth(MediaQuery.sizeOf(context).width);
+      PlatformHost.current.tabletLayout(MediaQuery.sizeOf(context).width);
 
   bool get _readerContentReady {
     if (_opening) return false;
@@ -679,12 +658,19 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
                     child: LayoutBuilder(
                       builder: (context, constraints) {
                         if (tablet) {
-                          return _buildTabletLayout(
-                            context,
-                            state,
+                          return TabletReaderLayout(
+                            state: state,
                             aiOpen: aiOpen,
                             translateOpen: translateOpen,
                             autoHide: autoHide,
+                            chromeVisible: _tabletChromeVisible,
+                            onHide: _hideTabletChrome,
+                            onBack: () => navigateBack(GoRouter.of(context)),
+                            onPointerDown: _onTabletPointerDown,
+                            onPointerUp: _onTabletPointerUp,
+                            buildContent: _buildContent,
+                            buildSplitContent: _buildSplitContent,
+                            buildSidebar: _buildSidebar,
                           );
                         }
                         // Phones: panels are full-surface overlays, so the
@@ -703,7 +689,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
                                         : Theme.of(context).colorScheme.surface,
                                     child: SafeArea(
                                       child: OverlayPanel(
-                                        title: _sidebarTitle(state.openSidebar!),
+                                        title: state.openSidebar!.title,
                                         onClose: () => ref
                                             .read(viewerProvider.notifier)
                                             .toggleSidebar(state.openSidebar!),
@@ -823,284 +809,6 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
     );
   }
 
-  /// Tablet reader layout: either the auto-hidden floating top chrome over a
-  /// full-height reading surface, or the docked desktop-style chrome above it.
-  ///
-  /// The phone and desktop branches never call this; they keep their existing
-  /// bars / docked panels.
-  Widget _buildTabletLayout(
-    BuildContext context,
-    ViewerState state, {
-    required bool aiOpen,
-    required bool translateOpen,
-    required bool autoHide,
-  }) {
-    final markActive = ref.watch(
-      markToolProvider.select((s) => s.tool != null),
-    );
-    final panelOpen = state.openSidebar != null || aiOpen;
-    final forcedVisible = panelOpen || markActive;
-    final content = translateOpen
-        ? _buildSplitContent(context, state)
-        : _buildContent(context, state);
-    final chrome = TabletReaderChrome(
-      onBack: () => navigateBack(GoRouter.of(context)),
-      onHide: _hideTabletChrome,
-      showHide: autoHide && !forcedVisible,
-    );
-
-    final Widget layout;
-    if (autoHide) {
-      final topInset = tabletReaderTopInset(context) + 44 + 48;
-      layout = Stack(
-        fit: StackFit.expand,
-        children: [
-          Positioned.fill(child: content),
-          Positioned.fill(
-            top: topInset,
-            child: _buildTabletPanelLayer(
-              context,
-              state,
-              aiOpen: aiOpen,
-            ),
-          ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: ValueListenableBuilder<bool>(
-              valueListenable: _tabletChromeVisible,
-              child: chrome,
-              builder: (context, visible, child) {
-                final reduceMotion = MediaQuery.of(context).disableAnimations;
-                final duration = reduceMotion
-                    ? Duration.zero
-                    : const Duration(milliseconds: 180);
-                return IgnorePointer(
-                  key: const Key('tablet-reader-chrome-overlay'),
-                  ignoring: !visible,
-                  child: ExcludeSemantics(
-                    excluding: !visible,
-                    child: ExcludeFocus(
-                      excluding: !visible,
-                      child: AnimatedSlide(
-                        offset: visible ? Offset.zero : const Offset(0, -1),
-                        duration: duration,
-                        curve: Curves.easeOutCubic,
-                        child: AnimatedOpacity(
-                          opacity: visible ? 1 : 0,
-                          duration: duration,
-                          curve: Curves.easeOut,
-                          child: child,
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-      );
-    } else {
-      layout = Column(
-        children: [
-          chrome,
-          Expanded(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Positioned.fill(child: content),
-                Positioned.fill(
-                  child: _buildTabletPanelLayer(
-                    context,
-                    state,
-                    aiOpen: aiOpen,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      );
-    }
-
-    return SizedBox.expand(
-      child: Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerDown: (_) => _onTabletPointerDown(),
-        onPointerUp: (_) => _onTabletPointerUp(),
-        onPointerCancel: (_) => _onTabletPointerUp(),
-        child: layout,
-      ),
-    );
-  }
-
-  /// Modal scrim + one floating panel (left sidebar or right AI) for the
-  /// tablet reader. The top chrome is outside this layer and stays interactive.
-  Widget _buildTabletPanelLayer(
-    BuildContext context,
-    ViewerState state, {
-    required bool aiOpen,
-  }) {
-    final theme = Theme.of(context);
-    final spec = theme.extension<SkinSpec>();
-    final panelLayout = ref.watch(panelLayoutProvider);
-    final sidebarType = state.openSidebar;
-    final leftSidebar = aiOpen ? null : sidebarType;
-    final panelOpen = leftSidebar != null || aiOpen;
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
-    final duration = reduceMotion
-        ? Duration.zero
-        : const Duration(milliseconds: 200);
-
-    void closePanel() {
-      if (aiOpen) {
-        ref.read(aiProvider.notifier).togglePanel();
-      } else if (leftSidebar != null) {
-        ref.read(viewerProvider.notifier).toggleSidebar(leftSidebar);
-      }
-    }
-
-    final Widget? panel;
-    if (leftSidebar != null) {
-      panel = _TabletPanelTransition(
-        key: ValueKey('tablet-left-${leftSidebar.name}'),
-        side: _TabletPanelSide.left,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Positioned(
-              left: 12,
-              top: 12,
-              bottom: 12 + bottomInset,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    width: panelLayout.widthFor(leftSidebar),
-                    child: OverlayPanel(
-                      floating: true,
-                      title: _sidebarTitle(leftSidebar),
-                      onClose: closePanel,
-                      child: _buildSidebar(state),
-                    ),
-                  ),
-                  PanelResizeHandle(
-                    onResize: (dx) => ref
-                        .read(panelLayoutProvider.notifier)
-                        .resizeSidebar(leftSidebar, dx),
-                    onResizeEnd: () =>
-                        ref.read(panelLayoutProvider.notifier).commit(),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    } else if (aiOpen) {
-      panel = _TabletPanelTransition(
-        key: const ValueKey('tablet-ai'),
-        side: _TabletPanelSide.right,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Positioned(
-              right: 12,
-              top: 12,
-              bottom: 12 + bottomInset,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  PanelResizeHandle(
-                    onResize: (dx) => ref
-                        .read(panelLayoutProvider.notifier)
-                        .resizeAiPanel(-dx),
-                    onResizeEnd: () =>
-                        ref.read(panelLayoutProvider.notifier).commit(),
-                  ),
-                  SizedBox(
-                    width: panelLayout.aiPanelWidth,
-                    child: AppGlassSurface(
-                      layer: AppGlassLayer.shell,
-                      radius: spec?.panelRadius,
-                      blur: true,
-                      child: AiPanelSide(
-                        bookId: state.book?.id,
-                        bookTitle: state.book?.title,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    } else {
-      panel = null;
-    }
-
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Positioned.fill(
-          child: IgnorePointer(
-            ignoring: !panelOpen,
-            child: ExcludeSemantics(
-              excluding: !panelOpen,
-              child: AnimatedOpacity(
-                opacity: panelOpen ? 1 : 0,
-                duration: duration,
-                curve: Curves.easeOut,
-                child: ModalBarrier(
-                  dismissible: panelOpen,
-                  onDismiss: panelOpen ? closePanel : null,
-                  color: theme.colorScheme.scrim.withValues(alpha: 0.32),
-                ),
-              ),
-            ),
-          ),
-        ),
-        Positioned.fill(
-          child: AnimatedSwitcher(
-            duration: duration,
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, animation) {
-              final side = child is _TabletPanelTransition
-                  ? child.side
-                  : _TabletPanelSide.left;
-              final begin = side == _TabletPanelSide.left
-                  ? const Offset(-0.08, 0)
-                  : const Offset(0.08, 0);
-              return IgnorePointer(
-                ignoring: animation.status == AnimationStatus.reverse,
-                child: FadeTransition(
-                  opacity: animation,
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: begin,
-                      end: Offset.zero,
-                    ).animate(animation),
-                    child: child,
-                  ),
-                ),
-              );
-            },
-            child:
-                panel ??
-                const SizedBox.shrink(key: ValueKey('tablet-panel-none')),
-          ),
-        ),
-      ],
-    );
-  }
-
   /// Whether the back button should first dismiss something inside the reader.
   bool _hasTransientUi(
     ViewerState state,
@@ -1135,12 +843,6 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
       ref.read(translationPaneProvider.notifier).toggle();
     }
   }
-
-  String _sidebarTitle(SidebarType type) => switch (type) {
-        SidebarType.thumbnails => '缩略图',
-        SidebarType.outline => '目录',
-        SidebarType.annotations => '标注',
-      };
 
   Widget _buildSidebar(ViewerState state) {
     switch (state.openSidebar!) {

@@ -55,6 +55,11 @@ class ReaderToolbar extends ConsumerWidget implements PreferredSizeWidget {
     final markActive = ref.watch(
       markToolProvider.select((s) => s.tool != null),
     );
+    final zoomLabel = Text(
+      '${(state.zoom * 100).round()}%',
+      textAlign: TextAlign.center,
+      style: theme.textTheme.bodySmall,
+    );
 
     return Container(
       key: const Key('reader-toolbar'),
@@ -123,26 +128,14 @@ class ReaderToolbar extends ConsumerWidget implements PreferredSizeWidget {
                         SizedBox(
                           width: onZoomTap == null ? 40 : 48,
                           child: onZoomTap == null
-                              ? Center(
-                                  child: Text(
-                                    '${(state.zoom * 100).round()}%',
-                                    textAlign: TextAlign.center,
-                                    style: theme.textTheme.bodySmall,
-                                  ),
-                                )
+                              ? Center(child: zoomLabel)
                               : Tooltip(
                                   message: '缩放',
                                   child: InkWell(
                                     onTap: onZoomTap,
                                     child: SizedBox(
                                       height: 48,
-                                      child: Center(
-                                        child: Text(
-                                          '${(state.zoom * 100).round()}%',
-                                          textAlign: TextAlign.center,
-                                          style: theme.textTheme.bodySmall,
-                                        ),
-                                      ),
+                                      child: Center(child: zoomLabel),
                                     ),
                                   ),
                                 ),

@@ -76,19 +76,7 @@ class AppTitleBar extends StatelessWidget {
       );
       final row = TabletTitleBarRow(
         title: title,
-        leading: showBack
-            ? IconButton(
-                icon: const Icon(LucideIcons.arrowLeft, size: 20),
-                tooltip: '返回书库',
-                onPressed: () => navigateBack(appRouter),
-              )
-            : onMenu != null
-                ? IconButton(
-                    icon: const Icon(LucideIcons.menu, size: 20),
-                    tooltip: menuTooltip,
-                    onPressed: onMenu,
-                  )
-                : null,
+        leading: _leadingButton(),
         trailing: trailing,
       );
       if (tablet) {
@@ -121,20 +109,7 @@ class AppTitleBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          if (showBack)
-            IconButton(
-              icon: const Icon(LucideIcons.arrowLeft, size: 20),
-              tooltip: '返回书库',
-              onPressed: () => navigateBack(appRouter),
-            )
-          else if (onMenu != null)
-            IconButton(
-              icon: const Icon(LucideIcons.menu, size: 20),
-              tooltip: menuTooltip,
-              onPressed: onMenu,
-            )
-          else
-            const SizedBox(width: 8),
+          _leadingButton() ?? const SizedBox(width: 8),
           // Drag region fills the space between controls.
           Expanded(
             child: DragToMoveArea(
@@ -151,6 +126,25 @@ class AppTitleBar extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// Back / menu affordance shared by the touch and desktop title bars.
+  Widget? _leadingButton() {
+    if (showBack) {
+      return IconButton(
+        icon: const Icon(LucideIcons.arrowLeft, size: 20),
+        tooltip: '返回书库',
+        onPressed: () => navigateBack(appRouter),
+      );
+    }
+    if (onMenu != null) {
+      return IconButton(
+        icon: const Icon(LucideIcons.menu, size: 20),
+        tooltip: menuTooltip,
+        onPressed: onMenu,
+      );
+    }
+    return null;
   }
 }
 
