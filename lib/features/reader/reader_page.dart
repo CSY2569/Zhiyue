@@ -80,6 +80,11 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
   // Stored path of the open book, tracked for the path-guarded close on exit.
   String? _openStoredPath;
 
+  /// True until this page's own post-frame open has been kicked off. Without
+  /// it the first build would use the previous reader's still-loaded state and
+  /// create page widgets whose render requests race ahead of `open_book`.
+  bool _opening = true;
+
   bool _sidebarCollapseNotified = false;
 
   /// Phone bilingual mode: which pane the segmented switch shows. Translation
@@ -134,6 +139,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
     // mutation during the build phase. A pending full-text search jump
     // (M6, 3.5.2) overrides the restored progress position.
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final jump = ref.read(searchHitProvider);
       if (jump != null && jump.bookId == widget.bookId) {
         ref
@@ -142,6 +148,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
       } else {
         ref.read(viewerProvider.notifier).openBook(widget.bookId);
       }
+      setState(() => _opening = false);
     });
 
     // Selection state drives the floating overlays (FEATURES 4.2/4.4).
@@ -352,6 +359,9 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(viewerProvider);
+    if (_opening) {
+      return const Scaffold(body: LoadingState());
+    }
     final aiOpen = ref.watch(aiProvider.select((s) => s.aiPanelOpen));
     final translateOpen = ref.watch(
       translationPaneProvider.select((s) => s.open),
