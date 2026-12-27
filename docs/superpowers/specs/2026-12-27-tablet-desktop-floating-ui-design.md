@@ -606,3 +606,32 @@ PlatformHost.current.touch && !isCompactWidth(width)
 - 未对低端非目标设备做性能基准；透蓝下「玻璃效果」开关仍是实时模糊的回退路径。
 - 若要彻底禁止书库抽屉打开后的原生横向滑闭，需要改为自建浮层；目前保留
   Material Drawer 的原生关闭手势，并已在此处记录。
+
+### 13.5 开发后代码精简（2026-12-27 后续，行为不变）
+
+实施计划：[`2026-12-27-tablet-ui-code-cleanup.md`](../plans/2026-12-27-tablet-ui-code-cleanup.md)。
+主分支提交 `7fc61de`，Android 同步合并 `a5802b7`。只重构、不改行为：
+
+- 布局判定统一走 `PlatformHost.tabletLayout / phoneLayout`，删除
+  `reader_page.dart` 与 `reader_section.dart` 里手写的 `touch && isCompactWidth`
+  组合。
+- 新增 `lib/features/reader/widgets/tablet_reader_layout.dart`，把平板布局
+  （悬浮/停靠 chrome）与浮层组合（遮罩 + 单面板）从 `reader_page.dart` 抽离；
+  `reader_page.dart` 由 1287 行降到 989 行，自动隐藏状态机仍留在页面。
+- 删除 `_TabletPanelSide` / `_TabletPanelTransition` 包装类，改用标准
+  `KeyedSubtree` + 面板 key 推导滑入边；左右浮层共用一个 `_panelFrame`
+  （12dp 边距、内侧 resize handle）。
+- 侧栏标题改为 `SidebarType.title` 扩展（`viewer_provider.dart`），手机全表面
+  浮层与平板浮层共用，删除重复的 `_sidebarTitle`。
+- `OverlayPanel` 的 floating / 玻璃两个 `AppGlassSurface` 分支合并为一个
+  （radius/border/shadow 由 `floating` 计算）。
+- `AppTitleBar` 返回/菜单按钮抽成 `_leadingButton()`，触摸与桌面共用；
+  `ReaderToolbar` 缩放百分比 `Text` 只构建一次。
+- 门禁：`main` analyze 0 + 全量 **714** 通过；`android` analyze 0 + 全量
+  **733** 通过；Rust 未改动。真机 `25091RP04C` 冒烟：单行工具栏、自动隐藏、
+  点中部恢复与重构前一致。
+- 重建产物：AppImage **344,689,144** 字节，SHA-256
+  `ce7b912fcf8119f2a2e4e98ff20a3027f97f4a7b2bdd19db94f1366a2e972efa`；
+  APK **285,994,964** 字节，SHA-256
+  `159caff95966c72ce886714b254dffebfe994695b33b45b5718f65eef6bff789`
+  （v2 CN=ZhiYue、1.1.0+2、arm64、16KB 对齐），已复制到双端 `dist/` 并安装到平板。

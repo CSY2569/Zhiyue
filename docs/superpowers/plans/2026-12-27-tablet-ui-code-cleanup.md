@@ -1,5 +1,8 @@
 # Tablet UI Code Cleanup Implementation Plan
 
+> **Status (2026-12-27):** implemented on `main` (`7fc61de`), synced to
+> `android` (`a5802b7`); behavior unchanged, main 714 / android 733 tests pass.
+>
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Remove redundancy and slim structure introduced by the tablet desktop-style floating UI round, without changing any observable behavior.
