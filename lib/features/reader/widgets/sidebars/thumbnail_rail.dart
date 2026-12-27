@@ -27,13 +27,14 @@ class _ThumbnailRailState extends ConsumerState<ThumbnailRail> {
   Widget build(BuildContext context) {
     final state = ref.watch(viewerProvider);
     final theme = Theme.of(context);
+    final glass = theme.extension<SkinSpec>()?.glass;
     final width = ref.watch(
         panelLayoutProvider.select((p) => p.thumbnailsWidth));
 
     return SizedBox(
       width: width,
       child: Material(
-        color: theme.colorScheme.surfaceContainerLow,
+        color: glass != null ? Colors.transparent : theme.colorScheme.surfaceContainerLow,
         child: state.pageCount == 0
             ? const Center(child: Text('无页面'))
             : ListView.builder(

@@ -57,6 +57,7 @@ void main() {
       AppSkin.editorial: 16.0,
       AppSkin.graphite: 16.0,
       AppSkin.warm: 16.0,
+      AppSkin.glass: 24.0,
     };
     for (final skin in AppSkin.values) {
       final spec = SkinSpec.of(skin, Brightness.light);
@@ -91,17 +92,19 @@ void main() {
         find.byType(AppDialog),
         radius: BorderRadius.circular(spec.panelRadius),
       );
-      expect(panel.color, theme.colorScheme.surfaceContainerLow);
+      expect(panel.color,
+          spec.glass?.shellFill ?? theme.colorScheme.surfaceContainerLow);
       expect(panel.boxShadow, spec.panelShadow);
 
       final title = tester.widget<Text>(find.text('删除书籍'));
       expect(title.style?.fontFamily, theme.textTheme.titleMedium?.fontFamily);
+      expect(title.style?.fontWeight, spec.title.overlayWeight);
       if (skin == AppSkin.editorial) {
         expect(title.style?.fontFamily, 'ZhiYueSerif');
-        expect(title.style?.fontWeight, FontWeight.w700);
+      } else if (skin == AppSkin.glass) {
+        expect(title.style?.fontFamily, 'ZhiYueKai');
       } else {
         expect(title.style?.fontFamily, isNot('ZhiYueSerif'));
-        expect(title.style?.fontWeight, FontWeight.w600);
       }
 
       // Action shape comes from the button theme, not a local StadiumBorder.
@@ -186,15 +189,13 @@ void main() {
         find.byType(AppSheet),
         radius: BorderRadius.vertical(top: Radius.circular(spec.panelRadius)),
       );
-      expect(panel.color, theme.colorScheme.surfaceContainerLow);
+      expect(panel.color,
+          spec.glass?.shellFill ?? theme.colorScheme.surfaceContainerLow);
       expect(panel.boxShadow, spec.panelShadow);
 
       final title = tester.widget<Text>(find.text('移动到文件夹'));
       expect(title.style?.fontFamily, theme.textTheme.titleSmall?.fontFamily);
-      expect(
-        title.style?.fontWeight,
-        skin == AppSkin.editorial ? FontWeight.w700 : FontWeight.w600,
-      );
+      expect(title.style?.fontWeight, spec.title.overlayWeight);
       // showClose defaults to false.
       expect(find.byIcon(LucideIcons.x), findsNothing);
 

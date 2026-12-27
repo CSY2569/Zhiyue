@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:rbwa/core/theme/app_skin.dart';
+import 'package:rbwa/core/widgets/app_glass_surface.dart';
 
 /// Unified panel surface: 16 radius, `surfaceContainerLow` fill, hairline
 /// border and the shared panel shadow.
@@ -43,6 +44,16 @@ class AppPanel extends StatelessWidget {
     final borderColor = spec?.hairline ?? theme.colorScheme.outlineVariant;
 
     Widget content = Material(type: MaterialType.transparency, child: child);
+    if (spec?.glass != null) {
+      return AppGlassSurface(
+        layer: AppGlassLayer.shell,
+        radius: radius ?? spec!.panelRadius,
+        blur: false,
+        shadow: shadow,
+        border: border,
+        child: content,
+      );
+    }
     if (border) {
       content = DecoratedBox(
         position: DecorationPosition.foreground,

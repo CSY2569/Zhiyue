@@ -55,7 +55,7 @@ void main() {
         const Color(0xFFC2673F));
   });
 
-  test('all skins share geometry and shadow shape', () {
+  test('the original three skins share geometry and shadow shape', () {
     const expectedShadowColors = {
       (AppSkin.editorial, Brightness.light): (
         panel: Color(0x14000000),
@@ -88,7 +88,7 @@ void main() {
         cover: Color(0x52000000),
       ),
     };
-    for (final skin in AppSkin.values) {
+    for (final skin in AppSkin.values.where((s) => s != AppSkin.glass)) {
       for (final brightness in Brightness.values) {
         final c = SkinColors.of(skin, brightness);
         final expected = expectedShadowColors[(skin, brightness)]!;
@@ -151,6 +151,7 @@ void main() {
     expect(parseAppSkin('editorial'), AppSkin.editorial);
     expect(parseAppSkin('graphite'), AppSkin.graphite);
     expect(parseAppSkin('warm'), AppSkin.warm);
+    expect(parseAppSkin('glass'), AppSkin.glass);
     expect(parseAppSkin('unknown'), isNull);
   });
 
@@ -176,7 +177,7 @@ void main() {
     expect(b.colorScheme.surface, const Color(0xFF101112));
     expect(b.textTheme.displaySmall!.fontFamily, isNot('ZhiYueSerif'));
     expect(b.textTheme.bodyLarge!.color, const Color(0xFFE7E5E0));
-    expect(b.extension<SkinSpec>()!.serifTitles, isFalse);
+    expect(b.extension<SkinSpec>()!.title.applyToTextTheme, isFalse);
     final c = t(AppSkin.warm, Brightness.light);
     expect(c.colorScheme.primary, const Color(0xFFC2673F));
     expect(c.extension<SkinSpec>()!.panelRadius, 16);
@@ -244,6 +245,36 @@ void main() {
     expect(SkinSpec.of(AppSkin.editorial, Brightness.light).radiusSmall, 6);
     expect(SkinSpec.of(AppSkin.graphite, Brightness.light).radiusSmall, 6);
     expect(SkinSpec.of(AppSkin.warm, Brightness.dark).radiusSmall, 6);
+    expect(SkinSpec.of(AppSkin.glass, Brightness.light).radiusSmall, 10);
+    expect(SkinSpec.of(AppSkin.glass, Brightness.light).radiusMedium, 14);
+    expect(SkinSpec.of(AppSkin.glass, Brightness.light).panelRadius, 24);
+    expect(SkinSpec.of(AppSkin.glass, Brightness.light).cardRadius, 18);
+  });
+
+  test('glass skin has its own geometry, shadows, title and glass tokens', () {
+    for (final brightness in Brightness.values) {
+      final c = SkinColors.of(AppSkin.glass, brightness);
+      expect(c.glass, isNotNull);
+      expect(c.radiusSmall, 10);
+      expect(c.radiusMedium, 14);
+      expect(c.radiusPanel, 24);
+      expect(c.cardRadius, 18);
+      expect(c.title.family, 'ZhiYueKai');
+      expect(c.title.themeWeight, FontWeight.w400);
+      expect(c.panelShadow, hasLength(1));
+    }
+    final light = SkinSpec.of(AppSkin.glass, Brightness.light);
+    expect(light.glass!.shellBlurSigma, 24);
+    expect(light.glass!.cardBlurSigma, 0);
+    final off = SkinSpec.of(AppSkin.glass, Brightness.light,
+        glassEffects: false);
+    expect(off.glass!.shellBlurSigma, 0);
+    expect(off.glass!.shellFill, light.glass!.shellFallbackFill);
+    expect(off.glass!.cardFill, light.glass!.cardFallbackFill);
+    // Only the glass skin carries glass tokens.
+    for (final skin in AppSkin.values.where((s) => s != AppSkin.glass)) {
+      expect(SkinSpec.of(skin, Brightness.light).glass, isNull);
+    }
   });
 
   test('SkinSpec and SkinColors compare by value', () {

@@ -6,9 +6,11 @@ import 'package:rbwa/core/theme/layout_metrics.dart';
 import 'package:rbwa/core/theme/reading_theme.dart';
 
 /// The 3px translucent focus halo painted around a focused input. A and B use
-/// the shared Mist tints; warm keeps its own accent.
+/// the shared Mist tints; warm and glass keep their own accent.
 Color focusHalo(AppSkin skin, Brightness b, Color accent) {
-  if (skin == AppSkin.warm) return accent.withValues(alpha: 0.28);
+  if (skin == AppSkin.warm || skin == AppSkin.glass) {
+    return accent.withValues(alpha: 0.28);
+  }
   return (b == Brightness.light
           ? const Color(0xFF93B4D4)
           : const Color(0xFF8FB6DF))
@@ -38,9 +40,12 @@ class AppTheme {
     AppSkin skin,
     Brightness brightness, {
     required ReadingPalette palette,
+    bool glassEffects = true,
   }) {
     final t = SkinColors.of(skin, brightness);
-    final spec = SkinSpec.of(skin, brightness);
+    final spec = SkinSpec.of(skin, brightness, glassEffects: glassEffects);
+    final glass = spec.glass;
+    final titleToken = t.title;
     // Keep the pre-Mist accent as the seed. fromSeed derives secondaryContainer,
     // tertiaryContainer, onSurfaceVariant and other neutral roles from it; the
     // spec says only accent tokens change, so these roles must stay as they were.
@@ -74,14 +79,17 @@ class AppTheme {
     final baseText = ThemeData(brightness: brightness, colorScheme: scheme)
         .textTheme
         .apply(bodyColor: t.text, displayColor: t.text);
-    TextStyle? title(TextStyle? s) => s?.copyWith(
-          fontFamily: t.serifTitles ? 'ZhiYueSerif' : null,
-          fontWeight: t.serifTitles
-              ? FontWeight.w700
-              : (s.fontWeight ?? FontWeight.w600),
-          letterSpacing:
-              t.serifTitles ? (s.letterSpacing ?? 0) + 0.6 : s.letterSpacing,
+    TextStyle? title(TextStyle? s) {
+      if (s == null) return null;
+      if (titleToken.applyToTextTheme) {
+        return s.copyWith(
+          fontFamily: titleToken.family,
+          fontWeight: titleToken.themeWeight,
+          letterSpacing: (s.letterSpacing ?? 0) + titleToken.themeLetterSpacing,
         );
+      }
+      return s.copyWith(fontWeight: s.fontWeight ?? titleToken.themeWeight);
+    }
     // Graphite is the "tool" skin: its counts, progress and meta numbers use
     // tabular figures so digits do not jitter as they change.
     TextStyle? numeric(TextStyle? s) => skin == AppSkin.graphite
@@ -95,10 +103,10 @@ class AppTheme {
       headlineMedium: title(baseText.headlineMedium),
       headlineSmall: title(baseText.headlineSmall),
       titleLarge: title(baseText.titleLarge),
-      titleMedium: t.serifTitles
+      titleMedium: titleToken.applyToTextTheme
           ? title(baseText.titleMedium)
           : baseText.titleMedium,
-      titleSmall: t.serifTitles
+      titleSmall: titleToken.applyToTextTheme
           ? title(baseText.titleSmall)
           : baseText.titleSmall,
       bodyLarge: numeric(baseText.bodyLarge),
@@ -140,29 +148,31 @@ class AppTheme {
         centerTitle: true,
       ),
       popupMenuTheme: PopupMenuThemeData(
-        color: t.surface,
+        color: glass?.shellFallbackFill ?? t.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 8,
         shape: RoundedRectangleBorder(
-            borderRadius: radiusPanel, side: BorderSide(color: t.hairline)),
+            borderRadius: radiusPanel,
+            side: BorderSide(color: glass?.shellBorder ?? t.hairline)),
         textStyle: TextStyle(color: t.text, fontSize: 14),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: t.surface,
+        backgroundColor: glass?.shellFallbackFill ?? t.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        modalBackgroundColor: t.surface,
+        modalBackgroundColor: glass?.shellFallbackFill ?? t.surface,
         modalElevation: 0,
         shape: RoundedRectangleBorder(
             borderRadius:
                 BorderRadius.vertical(top: Radius.circular(t.radiusPanel))),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: t.surface,
+        backgroundColor: glass?.shellFallbackFill ?? t.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
-            borderRadius: radiusPanel, side: BorderSide(color: t.hairline)),
+            borderRadius: radiusPanel,
+            side: BorderSide(color: glass?.shellBorder ?? t.hairline)),
         titleTextStyle: title(baseText.titleLarge)?.copyWith(color: t.text),
         contentTextStyle: TextStyle(color: t.text, fontSize: 14, height: 1.5),
       ),
@@ -211,7 +221,7 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         isDense: true,
         filled: true,
-        fillColor: t.card,
+        fillColor: glass?.shellFallbackFill ?? t.card,
         hintStyle: TextStyle(color: t.muted, fontSize: 13),
         labelStyle: TextStyle(color: t.muted),
         floatingLabelStyle: TextStyle(color: t.accent),
@@ -266,6 +276,7 @@ class AppTheme {
         ),
       )),
       extensions: [spec, palette],
+      scaffoldBackgroundColor: skin == AppSkin.glass ? Colors.transparent : null,
     );
   }
 }

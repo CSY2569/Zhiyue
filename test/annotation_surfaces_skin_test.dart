@@ -46,9 +46,12 @@ Selection _composerSelection() => const Selection(
 
 /// The overlay fill/border contract from `app_overlay.dart`. Read from the
 /// theme so the test fails if a hardcoded colour creeps back in.
-Color _overlayColor(ThemeData theme) => theme.colorScheme.surfaceContainerLow;
+Color _overlayColor(ThemeData theme) =>
+    theme.extension<SkinSpec>()?.glass?.shellFill ??
+    theme.colorScheme.surfaceContainerLow;
 
 Color _overlayBorder(ThemeData theme) =>
+    theme.extension<SkinSpec>()?.glass?.shellBorder ??
     theme.colorScheme.outlineVariant.withValues(alpha: 0.6);
 
 BoxDecoration _decoration(WidgetTester tester, Key key) {

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
+
 import 'package:rbwa/core/widgets/empty_state.dart';
 import 'package:rbwa/core/widgets/loading_state.dart';
 import 'package:rbwa/core/widgets/text_input_dialog.dart';
@@ -115,11 +117,12 @@ class _OutlineTreeState extends ConsumerState<OutlineTree> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final glass = theme.extension<SkinSpec>()?.glass;
     final width = ref.watch(panelLayoutProvider.select((p) => p.outlineWidth));
     return SizedBox(
       width: width,
       child: Material(
-        color: theme.colorScheme.surfaceContainerLow,
+        color: glass != null ? Colors.transparent : theme.colorScheme.surfaceContainerLow,
         child: _buildBody(theme),
       ),
     );

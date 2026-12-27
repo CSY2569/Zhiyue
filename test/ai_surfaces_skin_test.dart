@@ -97,11 +97,13 @@ void main() {
           appOverlayBorder(context),
         );
         // The overlay colour must come from the theme, not a hardcoded fill.
-        expect(decoration.color, theme.colorScheme.surfaceContainerLow);
+        if (spec.glass == null) {
+          expect(decoration.color, theme.colorScheme.surfaceContainerLow);
+        }
         expect(tester.takeException(), isNull);
       });
 
-      testWidgets('${skin.name}: title family follows serifTitles', (
+      testWidgets('${skin.name}: title family follows the title token', (
         tester,
       ) async {
         final spec = SkinSpec.of(skin, Brightness.light);
@@ -109,8 +111,8 @@ void main() {
         await _pumpResultCard(tester, skin);
 
         final title = tester.widget<Text>(find.text('AI 结果'));
-        if (spec.serifTitles) {
-          expect(title.style?.fontFamily, 'ZhiYueSerif');
+        if (spec.title.family != null) {
+          expect(title.style?.fontFamily, spec.title.family);
         } else {
           expect(title.style?.fontFamily, isNot('ZhiYueSerif'));
         }
@@ -335,7 +337,12 @@ void main() {
               )
               .first,
         );
-        expect(material.color, theme.colorScheme.surfaceContainerLow);
+        expect(
+          material.color,
+          theme.extension<SkinSpec>()?.glass != null
+              ? Colors.transparent
+              : theme.colorScheme.surfaceContainerLow,
+        );
         expect(tester.takeException(), isNull);
       });
     }

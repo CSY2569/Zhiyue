@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
+
 import 'package:rbwa/core/layout_breakpoints.dart';
 import 'package:rbwa/core/widgets/app_panel.dart';
 import 'package:rbwa/core/widgets/confirm_dialog.dart';
@@ -106,7 +108,9 @@ class _AiConversationsPageState extends ConsumerState<AiConversationsPage> {
     // surface. AppPanel supplies the surface, border, radius and shadow for
     // the two-pane content below the page header.
     return Material(
-      color: Theme.of(context).colorScheme.surface,
+      color: Theme.of(context).extension<SkinSpec>()?.glass != null
+          ? Colors.transparent
+          : Theme.of(context).colorScheme.surface,
       child: Padding(
         padding: EdgeInsets.fromLTRB(pagePadding, 16, pagePadding, 28),
         child: Column(

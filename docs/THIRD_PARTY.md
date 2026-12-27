@@ -16,6 +16,7 @@
 | **`libc++_shared.so`**（Android NDK） | Android C++ 运行时 | Apache-2.0 WITH LLVM-exception |
 | **RetainPDF 管线引擎**（`retainpdf/`，含其依赖） | 整本翻译 + 版式重排 | 见 §2.1 |
 | **ZhiYueSerif 字体子集**（`assets/fonts/ZhiYueSerif-Bold.otf`，思源宋体 Bold 的 GB2312+ASCII 子集） | 纸本编辑皮肤标题字 | SIL OFL 1.1（源与许可：`third_party/retainpdf/fonts/`，随附 `assets/fonts/OFL.txt`） |
+| **ZhiYueKai 字体子集**（`assets/fonts/ZhiYueKai-Regular.ttf`，LXGW WenKai Screen Regular 的 GB2312+ASCII 子集） | 透蓝皮肤标题字 | SIL OFL 1.1（源与许可：`third_party/fonts/lxgw-wenkai/`，随附 `assets/fonts/ZhiYueKai-OFL.txt`；来源与校验见 `SOURCE.md`） |
 
 > Android 构建**不包含** RetainPDF / CPython / PyMuPDF / Typst：移动端对照阅读
 > 走 `translate/text_translate.rs` 的块级 LLM 翻译，不链接任何 AGPL 组件。

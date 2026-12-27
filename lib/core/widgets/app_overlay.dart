@@ -20,12 +20,18 @@ import 'package:rbwa/core/widgets/app_focus_ring.dart';
 /// `labelSmall`-sized hint line.
 
 /// The surface colour of an overlay: the same panel fill used by the library.
-Color appOverlayColor(BuildContext context) =>
-    Theme.of(context).colorScheme.surfaceContainerLow;
+Color appOverlayColor(BuildContext context) {
+  final spec = Theme.of(context).extension<SkinSpec>();
+  return spec?.glass?.shellFill ??
+      Theme.of(context).colorScheme.surfaceContainerLow;
+}
 
 /// The hairline that separates an overlay from what it covers.
-Color appOverlayBorder(BuildContext context) =>
-    Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.6);
+Color appOverlayBorder(BuildContext context) {
+  final spec = Theme.of(context).extension<SkinSpec>();
+  return spec?.glass?.shellBorder ??
+      Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.6);
+}
 
 /// Focus-ring radius for an [AppDialogAction], matching the shape the active
 /// button theme gives that button. Falls back to the pill / medium radius
@@ -118,11 +124,9 @@ class AppDialog extends StatelessWidget {
                       child: Text(
                         title,
                         style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: spec?.serifTitles == true
-                              ? FontWeight.w700
-                              : FontWeight.w600,
-                          letterSpacing:
-                              spec?.serifTitles == true ? null : 0.3,
+                          fontWeight:
+                              spec?.title.overlayWeight ?? FontWeight.w600,
+                          letterSpacing: spec?.title.overlayLetterSpacing,
                         ),
                       ),
                     ),
@@ -284,9 +288,8 @@ class AppSheet extends StatelessWidget {
                           Text(
                             title!,
                             style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: spec?.serifTitles == true
-                                  ? FontWeight.w700
-                                  : FontWeight.w600,
+                              fontWeight:
+                                  spec?.title.overlayWeight ?? FontWeight.w600,
                             ),
                           ),
                           if (subtitle != null)

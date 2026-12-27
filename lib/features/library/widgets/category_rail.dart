@@ -101,11 +101,14 @@ class _RailFooter extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final spec = theme.extension<SkinSpec>();
+    final glass = spec?.glass;
     return Container(
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
+        color: glass == null ? scheme.surfaceContainerLow : Colors.transparent,
         border: Border(
-          top: BorderSide(color: spec?.hairline ?? scheme.outlineVariant),
+          top: BorderSide(
+            color: glass?.shellBorder ?? spec?.hairline ?? scheme.outlineVariant,
+          ),
         ),
       ),
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),

@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:rbwa/platform/platform_host.dart';
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/theme/app_theme.dart';
+import 'package:rbwa/core/theme/glass_effects_controller.dart';
 import 'package:rbwa/core/theme/reading_theme.dart';
 import 'package:rbwa/core/theme/reading_theme_controller.dart';
 import 'package:rbwa/core/theme/skin_controller.dart';
@@ -13,6 +15,7 @@ import 'package:rbwa/features/library/providers/library_providers.dart';
 import 'package:rbwa/features/reader/providers/bitmap_cache.dart';
 import 'package:rbwa/features/reader/providers/thumbnail_cache.dart';
 import 'package:rbwa/core/theme/theme_controller.dart';
+import 'package:rbwa/core/widgets/app_glass_surface.dart';
 import 'package:rbwa/router/app_router.dart';
 
 /// Root widget for the RBWA application.
@@ -108,6 +111,7 @@ class _RbwaAppState extends ConsumerState<RbwaApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final skin = ref.watch(skinControllerProvider);
+    final glassEffects = ref.watch(glassEffectsProvider);
     final choice = ref.watch(readingThemeControllerProvider);
     final mode = ref.watch(themeControllerProvider);
     final platform = View.of(context).platformDispatcher.platformBrightness;
@@ -122,12 +126,17 @@ class _RbwaAppState extends ConsumerState<RbwaApp> with WidgetsBindingObserver {
         skin,
         brightness,
         palette: readingPaletteFor(effective),
+        glassEffects: glassEffects,
       ),
       routerConfig: appRouter,
       scaffoldMessengerKey: _messengerKey,
       // Platform wrapper: on Android this installs the refresh-rate policy
       // (panel top rate while active, 30Hz when idle); desktop passes through.
-      builder: (context, child) => PlatformHost.current.wrapApp(child!),
+      builder: (context, child) {
+        final content =
+            skin == AppSkin.glass ? AppBackdrop(child: child!) : child!;
+        return PlatformHost.current.wrapApp(content);
+      },
     );
   }
 }

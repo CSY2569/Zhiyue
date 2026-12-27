@@ -11,7 +11,7 @@ ThemeData _theme(AppSkin skin, Brightness b) =>
     AppTheme.forSkin(skin, b, palette: readingPaletteFor(ReadingTheme.paper));
 
 Color _expectedHalo(AppSkin skin, Brightness b) {
-  if (skin == AppSkin.warm) {
+  if (skin == AppSkin.warm || skin == AppSkin.glass) {
     return SkinColors.of(skin, b).accent.withValues(alpha: 0.28);
   }
   return (b == Brightness.light
@@ -28,11 +28,12 @@ void main() {
         final colors = SkinColors.of(skin, b);
         final input = theme.inputDecorationTheme;
         expect(input.filled, isTrue);
-        expect(input.fillColor, colors.card);
+        final spec = SkinSpec.of(skin, b);
+        expect(input.fillColor, spec.glass?.shellFallbackFill ?? colors.card);
         expect(input.border, isA<OutlineInputBorder>());
         expect(
           (input.border! as OutlineInputBorder).borderRadius,
-          BorderRadius.circular(10),
+          BorderRadius.circular(colors.radiusMedium),
         );
         final focused = input.focusedBorder;
         expect(focused, isA<HaloOutlineInputBorder>());
