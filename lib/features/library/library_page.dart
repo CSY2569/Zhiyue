@@ -21,6 +21,7 @@ import 'package:rbwa/features/library/widgets/category_assign_dialog.dart';
 import 'package:rbwa/features/library/widgets/category_rail.dart';
 import 'package:rbwa/features/library/widgets/library_filter_bar.dart';
 import 'package:rbwa/features/library/widgets/library_selection_bar.dart';
+import 'package:rbwa/platform/platform_host.dart';
 import 'package:rbwa/src/rust/models/book.dart';
 
 /// Library / bookshelf page (FEATURES §2).
@@ -47,6 +48,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final compact = isCompactWidth(width);
+    final tablet = PlatformHost.current.tabletLayout(width);
     // GoRouter keeps earlier library routes mounted (offstage) when a detail
     // page is pushed. Only the current route may own the shared drawer key;
     // a retained route would otherwise attach the same GlobalKey twice.
@@ -54,6 +56,14 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     final scaffoldKey = (route?.isCurrent ?? true)
         ? ref.watch(libraryScaffoldKeyProvider)
         : null;
+    // On the tablet the category rail is an overlay; choosing a filter should
+    // reveal the filtered shelf immediately instead of leaving the rail on
+    // top. Phone and narrow-desktop drawers keep their existing behavior.
+    ref.listen(libraryFilterProvider, (_, _) {
+      if (!tablet) return;
+      final state = scaffoldKey?.currentState;
+      if (state != null && state.isDrawerOpen) state.closeDrawer();
+    });
     final allBooks = ref.watch(libraryBooksProvider).valueOrNull;
     final shownBooks = ref.watch(filteredBooksProvider);
     final scheme = Theme.of(context).colorScheme;
@@ -88,17 +98,46 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
       ),
     );
 
+    final Widget? drawer;
+    if (compact) {
+      drawer = Drawer(
+        width: 280,
+        backgroundColor: glass?.shellFallbackFill ?? scheme.surfaceContainerLow,
+        child: const SafeArea(child: CategoryRail(width: 280)),
+      );
+    } else if (tablet) {
+      drawer = Drawer(
+        width: 232,
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: const RoundedRectangleBorder(),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: AppGlassSurface(
+              layer: AppGlassLayer.shell,
+              radius: spec?.panelRadius,
+              blur: true,
+              child: const CategoryRail(width: 208),
+            ),
+          ),
+        ),
+      );
+    } else {
+      drawer = null;
+    }
+
     return Scaffold(
       key: scaffoldKey,
       backgroundColor: glass != null ? Colors.transparent : scheme.surface,
-      drawer: compact
-          ? Drawer(
-              width: 280,
-              backgroundColor: glass?.shellFallbackFill ?? scheme.surfaceContainerLow,
-              child: SafeArea(child: const CategoryRail(width: 280)),
-            )
+      drawer: drawer,
+      drawerEnableOpenDragGesture: !tablet,
+      drawerScrimColor: tablet
+          ? scheme.scrim.withValues(alpha: 0.32)
           : null,
-      body: compact
+      body: compact || tablet
           ? content
           : Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,

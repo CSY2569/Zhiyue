@@ -15,11 +15,16 @@ class OverlayPanel extends StatelessWidget {
     required this.title,
     required this.onClose,
     required this.child,
+    this.floating = false,
   });
 
   final String title;
   final VoidCallback onClose;
   final Widget child;
+
+  /// Rounded, elevated surface for a floating tablet panel. The phone's
+  /// full-surface overlay keeps the original radius-0 chrome.
+  final bool floating;
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +52,17 @@ class OverlayPanel extends StatelessWidget {
         Expanded(child: child),
       ],
     );
+    if (floating) {
+      return AppGlassSurface(
+        key: const Key('overlay-panel'),
+        layer: AppGlassLayer.shell,
+        radius: spec?.panelRadius,
+        blur: true,
+        border: true,
+        shadow: true,
+        child: Material(type: MaterialType.transparency, child: body),
+      );
+    }
     if (spec?.glass != null) {
       return AppGlassSurface(
         key: const Key('overlay-panel'),

@@ -4,6 +4,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'package:rbwa/core/navigation.dart';
 import 'package:rbwa/core/theme/app_skin.dart';
+import 'package:rbwa/features/shell/tablet_title_bar_row.dart';
 import 'package:rbwa/router/app_router.dart';
 import 'package:rbwa/platform/platform_host.dart';
 
@@ -28,6 +29,7 @@ class AppTitleBar extends StatelessWidget {
     this.showBack = false,
     this.onMenu,
     this.menuTooltip = '打开书库分类',
+    this.trailing,
   });
 
   /// Centered title text (book name in reader mode, app name otherwise).
@@ -42,6 +44,11 @@ class AppTitleBar extends StatelessWidget {
   /// Tooltip for the [onMenu] entry.
   final String menuTooltip;
 
+  /// Optional action on the right of the touch-tablet title bar.
+  ///
+  /// The desktop window controls and the phone title bar do not use this slot.
+  final Widget? trailing;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -55,7 +62,9 @@ class AppTitleBar extends StatelessWidget {
     // affordance when the route has a parent, and the library menu when the
     // compact drawer has an entry point.
     if (PlatformHost.current.touch) {
-      if (!showBack && onMenu == null) return const SizedBox.shrink();
+      if (!showBack && onMenu == null && trailing == null) {
+        return const SizedBox.shrink();
+      }
       return SafeArea(
         bottom: false,
         child: Container(
@@ -66,31 +75,22 @@ class AppTitleBar extends StatelessWidget {
               bottom: BorderSide(color: glass?.shellBorder ?? ruleColor),
             ),
           ),
-          child: Row(
-            children: [
-              if (showBack)
-                IconButton(
-                  icon: const Icon(LucideIcons.arrowLeft, size: 20),
-                  tooltip: '返回书库',
-                  onPressed: () => navigateBack(appRouter),
-                )
-              else
-                IconButton(
-                  icon: const Icon(LucideIcons.menu, size: 20),
-                  tooltip: menuTooltip,
-                  onPressed: onMenu,
-                ),
-              Expanded(
-                child: Center(
-                  child: Text(
-                    title,
-                    style: theme.textTheme.titleSmall,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 48),
-            ],
+          child: TabletTitleBarRow(
+            title: title,
+            leading: showBack
+                ? IconButton(
+                    icon: const Icon(LucideIcons.arrowLeft, size: 20),
+                    tooltip: '返回书库',
+                    onPressed: () => navigateBack(appRouter),
+                  )
+                : onMenu != null
+                    ? IconButton(
+                        icon: const Icon(LucideIcons.menu, size: 20),
+                        tooltip: menuTooltip,
+                        onPressed: onMenu,
+                      )
+                    : null,
+            trailing: trailing,
           ),
         ),
       );

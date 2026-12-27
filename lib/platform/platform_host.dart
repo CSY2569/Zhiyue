@@ -70,6 +70,12 @@ abstract class PlatformHost {
   /// wide, so it keeps the side-column layout.
   bool phoneLayout(double width) => touch && isCompactWidth(width);
 
+  /// Tablet desktop layout: a touch device whose window is wide enough for
+  /// the desktop-style single toolbar, title bar and floating panels. A wide
+  /// phone in landscape follows the same width-based rule as every other
+  /// layout decision; phones below 700dp stay on the compact layout.
+  bool tabletLayout(double width) => touch && !isCompactWidth(width);
+
   /// Compact form for self-contained controls (floating toolbar, note
   /// composer, result card, conversation list).
   ///

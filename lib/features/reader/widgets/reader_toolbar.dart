@@ -28,7 +28,16 @@ import 'package:rbwa/src/rust/models/progress.dart';
 /// floating toolbar over the page. All actions delegate to the
 /// [ViewerNotifier] / [AiNotifier] / [ScreenshotNotifier] / mark providers.
 class ReaderToolbar extends ConsumerWidget implements PreferredSizeWidget {
-  const ReaderToolbar({super.key});
+  const ReaderToolbar({super.key, this.overlay = false, this.onZoomTap});
+
+  /// When true the surrounding glass/chrome shell draws the surface and
+  /// border; the toolbar only lays out its controls. The tablet reader's
+  /// floating top chrome uses this mode.
+  final bool overlay;
+
+  /// Tablet-only: tapping the zoom percentage opens a slider sheet. The
+  /// desktop toolbar leaves this null and keeps the current +/- controls.
+  final VoidCallback? onZoomTap;
 
   @override
   Size get preferredSize => const Size.fromHeight(48);
@@ -51,12 +60,14 @@ class ReaderToolbar extends ConsumerWidget implements PreferredSizeWidget {
       key: const Key('reader-toolbar'),
       height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-        color: glass?.shellFill ?? theme.colorScheme.surfaceContainerLow,
-        border: Border(
-          bottom: BorderSide(color: glass?.shellBorder ?? ruleColor),
-        ),
-      ),
+      decoration: overlay
+          ? null
+          : BoxDecoration(
+              color: glass?.shellFill ?? theme.colorScheme.surfaceContainerLow,
+              border: Border(
+                bottom: BorderSide(color: glass?.shellBorder ?? ruleColor),
+              ),
+            ),
       child: Row(
         children: [
           // Sidebar toggles (3.4) -- leftmost.
@@ -94,59 +105,83 @@ class ReaderToolbar extends ConsumerWidget implements PreferredSizeWidget {
           Expanded(
             child: markActive
                 ? _inlineMarkOptions()
-                : Row(
-                    children: [
-                      // View mode selector (3.1): one popup for the three
-                      // modes.
-                      const _ModeSelector(),
-                      const VDivider(),
-                      // Zoom (3.2.1)
-                      IconButton(
-                        icon: const Icon(LucideIcons.zoomOut, size: 20),
-                        tooltip: '缩小',
-                        onPressed: notifier.zoomOut,
-                      ),
-                      SizedBox(
-                        width: 40,
-                        child: Text(
-                          '${(state.zoom * 100).round()}%',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodySmall,
+                : SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // View mode selector (3.1): one popup for the three
+                        // modes.
+                        const _ModeSelector(),
+                        const VDivider(),
+                        // Zoom (3.2.1)
+                        IconButton(
+                          icon: const Icon(LucideIcons.zoomOut, size: 20),
+                          tooltip: '缩小',
+                          onPressed: notifier.zoomOut,
                         ),
-                      ),
-                      IconButton(
-                        icon: const Icon(LucideIcons.zoomIn, size: 20),
-                        tooltip: '放大',
-                        onPressed: notifier.zoomIn,
-                      ),
-                      IconButton(
-                        icon: const Icon(LucideIcons.rotateCcw, size: 20),
-                        tooltip: '恢复到 100%（实际大小）',
-                        onPressed: notifier.resetZoom,
-                      ),
-                      const VDivider(),
-                      // Paging (3.3.1)
-                      IconButton(
-                        icon: const Icon(LucideIcons.chevronLeft, size: 20),
-                        tooltip: '上一页',
-                        onPressed:
-                            state.currentPage > 1 ? notifier.prevPage : null,
-                      ),
-                      GestureDetector(
-                        onTap: () => _showPageJumpDialog(context, ref),
-                        child: Text(
-                          '${state.currentPage} / ${state.pageCount}',
-                          style: theme.textTheme.bodySmall,
+                        SizedBox(
+                          width: onZoomTap == null ? 40 : 48,
+                          child: onZoomTap == null
+                              ? Center(
+                                  child: Text(
+                                    '${(state.zoom * 100).round()}%',
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                )
+                              : Tooltip(
+                                  message: '缩放',
+                                  child: InkWell(
+                                    onTap: onZoomTap,
+                                    child: SizedBox(
+                                      height: 48,
+                                      child: Center(
+                                        child: Text(
+                                          '${(state.zoom * 100).round()}%',
+                                          textAlign: TextAlign.center,
+                                          style: theme.textTheme.bodySmall,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                         ),
-                      ),
-                      IconButton(
-                        icon: const Icon(LucideIcons.chevronRight, size: 20),
-                        tooltip: '下一页',
-                        onPressed: state.currentPage < state.pageCount
-                            ? notifier.nextPage
-                            : null,
-                      ),
-                    ],
+                        IconButton(
+                          icon: const Icon(LucideIcons.zoomIn, size: 20),
+                          tooltip: '放大',
+                          onPressed: notifier.zoomIn,
+                        ),
+                        IconButton(
+                          icon: const Icon(LucideIcons.rotateCcw, size: 20),
+                          tooltip: '恢复到 100%（实际大小）',
+                          onPressed: notifier.resetZoom,
+                        ),
+                        const VDivider(),
+                        // Paging (3.3.1)
+                        IconButton(
+                          icon: const Icon(LucideIcons.chevronLeft, size: 20),
+                          tooltip: '上一页',
+                          onPressed: state.currentPage > 1
+                              ? notifier.prevPage
+                              : null,
+                        ),
+                        GestureDetector(
+                          onTap: () => _showPageJumpDialog(context, ref),
+                          child: Text(
+                            '${state.currentPage} / ${state.pageCount}',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(LucideIcons.chevronRight, size: 20),
+                          tooltip: '下一页',
+                          onPressed: state.currentPage < state.pageCount
+                              ? notifier.nextPage
+                              : null,
+                        ),
+                      ],
+                    ),
                   ),
           ),
           // 批注入口 (FEATURES §5): arms the annotation tools. The tools
