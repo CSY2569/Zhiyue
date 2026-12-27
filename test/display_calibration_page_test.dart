@@ -400,6 +400,40 @@ void main() {
     },
   );
 
+  testWidgets('a display metric change updates the open calibration page', (
+    tester,
+  ) async {
+    _useDesktopView(tester);
+    final source = FakeMonitorMetricsSource(_display);
+    final store = FakeDisplayCalibrationStore();
+    final container = _calibrationContainer(source: source, store: store);
+    await container.read(displayCalibrationProvider.notifier).initialize();
+
+    await _openCalibration(tester, container);
+    expect(find.text('当前有效约 108 PPI'), findsOneWidget);
+    final before = tester.getSize(find.byKey(_referenceLine)).width;
+
+    // Same monitor, new effective density (rotation / density change).
+    source.metrics = const MonitorMetrics(
+      id: 'test-display',
+      label: 'Test Display',
+      logicalWidth: 2560,
+      logicalHeight: 1440,
+      physicalWidthMm: 542,
+      physicalHeightMm: 340,
+    );
+    await container.read(displayCalibrationProvider.notifier).refreshIfReady();
+    await tester.pump();
+
+    expect(find.text('当前有效约 120 PPI'), findsOneWidget);
+    final after = tester.getSize(find.byKey(_referenceLine)).width;
+    expect(after, greaterThan(before));
+    expect(after, closeTo(210 / 25.4 * 119.97, 0.3));
+
+    await tester.tap(find.byKey(const Key('calibration-cancel')));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('row enters full screen for calibration and restores it', (
     tester,
   ) async {

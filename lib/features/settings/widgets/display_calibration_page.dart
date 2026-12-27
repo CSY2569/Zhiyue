@@ -26,7 +26,6 @@ class _DisplayCalibrationPageState
   static const double _horizontalPadding = 24;
   static const String _saveErrorText = '校准未能保存，请重试';
 
-  late final double _baseLppi;
   late double _multiplier;
   late bool _useAuto;
   bool _saving = false;
@@ -36,7 +35,6 @@ class _DisplayCalibrationPageState
   void initState() {
     super.initState();
     final state = ref.read(displayCalibrationProvider);
-    _baseLppi = state.baseLppi;
     _multiplier = _clampStoredMultiplier(state.multiplier);
     _useAuto = !state.manualOverride;
   }
@@ -113,7 +111,13 @@ class _DisplayCalibrationPageState
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final lppi = _baseLppi * _multiplier;
+    // Read the live base: a rotation or density update changes the automatic
+    // PPI while the page is open. The manual multiplier remains the user's
+    // local edit until Save/Cancel.
+    final baseLppi = ref.watch(
+      displayCalibrationProvider.select((state) => state.baseLppi),
+    );
+    final lppi = baseLppi * _multiplier;
     final lineWidth = 210 / 25.4 * lppi;
 
     return PopScope(
