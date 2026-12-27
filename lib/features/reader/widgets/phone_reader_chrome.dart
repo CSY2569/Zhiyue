@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
 import 'package:rbwa/core/navigation.dart';
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/platform/platform.dart';
 import 'package:rbwa/core/widgets/app_overlay.dart';
 import 'package:rbwa/features/ai/providers/ai_provider.dart';
@@ -51,10 +52,11 @@ class PhoneReaderTopBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(viewerProvider);
     final theme = Theme.of(context);
+    final glass = theme.extension<SkinSpec>()?.glass;
     final markArmed = ref.watch(markToolProvider.select((s) => s.tool != null));
     return Material(
-      color: theme.colorScheme.surface.withValues(alpha: 0.92),
-      elevation: 1,
+      color: glass?.shellFill ?? theme.colorScheme.surface.withValues(alpha: 0.92),
+      elevation: glass != null ? 0 : 1,
       child: SafeArea(
         bottom: false,
         child: SizedBox(
@@ -128,12 +130,13 @@ class PhoneReaderBottomBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(viewerProvider);
     final theme = Theme.of(context);
+    final glass = theme.extension<SkinSpec>()?.glass;
     final aiOpen = ref.watch(aiProvider.select((s) => s.aiPanelOpen));
     final markArmed = ref.watch(markToolProvider.select((s) => s.tool != null));
 
     return Material(
-      color: theme.colorScheme.surface.withValues(alpha: 0.94),
-      elevation: 2,
+      color: glass?.shellFill ?? theme.colorScheme.surface.withValues(alpha: 0.94),
+      elevation: glass != null ? 0 : 2,
       child: SafeArea(
         top: false,
         child: SizedBox(
