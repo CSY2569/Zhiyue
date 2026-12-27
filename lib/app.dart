@@ -95,6 +95,17 @@ class _RbwaAppState extends ConsumerState<RbwaApp> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // A second ACTION_VIEW / ACTION_SEND while the app is already alive arrives
+    // through onNewIntent. The native bridge queues it, but Dart only drained
+    // that queue in initState before. Drain it again when the activity returns
+    // to the foreground (the usual file-manager -> app flow).
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_importIncomingFiles());
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final skin = ref.watch(skinControllerProvider);
     final choice = ref.watch(readingThemeControllerProvider);
