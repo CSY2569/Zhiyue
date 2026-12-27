@@ -291,10 +291,9 @@ class _CardBody extends ConsumerWidget {
                     Text(
                       'AI 结果',
                       style: theme.textTheme.titleSmall?.copyWith(
-                        fontFamily: spec?.serifTitles == false
-                            ? null
-                            : 'ZhiYueSerif',
-                        fontWeight: FontWeight.w600,
+                        fontFamily: spec?.title.family,
+                        fontWeight:
+                            spec?.title.cardWeight ?? FontWeight.w600,
                       ),
                     ),
                     const Spacer(),

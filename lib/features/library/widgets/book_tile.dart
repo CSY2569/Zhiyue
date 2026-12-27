@@ -315,9 +315,11 @@ class _Card extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      // Card titles are content, not display headings: all
-                      // skins keep them in the body sans so they stay legible
-                      // under the cover whatever the skin's title treatment.
+                      // A/B/C keep card titles in the body sans (content, not
+                      // display headings). The glass skin opts into its title
+                      // face through the token, not a hard-coded family.
+                      fontFamily:
+                          spec?.glass != null ? spec!.title.family : null,
                       height: 1.25,
                       color: theme.colorScheme.onSurface,
                     ),

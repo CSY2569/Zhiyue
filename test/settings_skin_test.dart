@@ -151,10 +151,10 @@ void main() {
           );
           expect(
             title.style?.fontWeight,
-            spec.serifTitles ? FontWeight.w700 : FontWeight.w600,
+            spec.title.overlayWeight,
           );
-          if (spec.serifTitles) {
-            expect(title.style?.fontFamily, 'ZhiYueSerif');
+          if (spec.title.family != null) {
+            expect(title.style?.fontFamily, spec.title.family);
           } else {
             expect(title.style?.fontFamily, isNot('ZhiYueSerif'));
           }

@@ -118,11 +118,9 @@ class AppDialog extends StatelessWidget {
                       child: Text(
                         title,
                         style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: spec?.serifTitles == true
-                              ? FontWeight.w700
-                              : FontWeight.w600,
-                          letterSpacing:
-                              spec?.serifTitles == true ? null : 0.3,
+                          fontWeight:
+                              spec?.title.overlayWeight ?? FontWeight.w600,
+                          letterSpacing: spec?.title.overlayLetterSpacing,
                         ),
                       ),
                     ),
@@ -284,9 +282,8 @@ class AppSheet extends StatelessWidget {
                           Text(
                             title!,
                             style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: spec?.serifTitles == true
-                                  ? FontWeight.w700
-                                  : FontWeight.w600,
+                              fontWeight:
+                                  spec?.title.overlayWeight ?? FontWeight.w600,
                             ),
                           ),
                           if (subtitle != null)

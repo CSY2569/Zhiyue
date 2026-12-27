@@ -202,7 +202,9 @@ void main() {
               )
               .first,
         );
-        expect(spec.radiusSmall, 6);
+        if (skin != AppSkin.glass) {
+          expect(spec.radiusSmall, 6);
+        }
         expect(clip.borderRadius, BorderRadius.circular(spec.radiusSmall));
 
         final coverShadows = tester

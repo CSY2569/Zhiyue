@@ -75,9 +75,8 @@ class SettingsSection extends StatelessWidget {
                           Text(
                             title,
                             style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: spec?.serifTitles == true
-                                  ? FontWeight.w700
-                                  : FontWeight.w600,
+                              fontWeight:
+                                  spec?.title.overlayWeight ?? FontWeight.w600,
                             ),
                           ),
                           if (description != null)

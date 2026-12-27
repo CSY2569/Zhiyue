@@ -101,7 +101,7 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
-      testWidgets('${skin.name}: title family follows serifTitles', (
+      testWidgets('${skin.name}: title family follows the title token', (
         tester,
       ) async {
         final spec = SkinSpec.of(skin, Brightness.light);
@@ -109,8 +109,8 @@ void main() {
         await _pumpResultCard(tester, skin);
 
         final title = tester.widget<Text>(find.text('AI 结果'));
-        if (spec.serifTitles) {
-          expect(title.style?.fontFamily, 'ZhiYueSerif');
+        if (spec.title.family != null) {
+          expect(title.style?.fontFamily, spec.title.family);
         } else {
           expect(title.style?.fontFamily, isNot('ZhiYueSerif'));
         }
