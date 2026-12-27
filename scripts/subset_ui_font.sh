@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Regenerate the bundled UI serif subset (assets/fonts/ZhiYueSerif-Bold.otf).
+# Regenerate the bundled UI font subsets:
+#   - assets/fonts/ZhiYueSerif-Bold.otf  (editorial titles; Source Han Serif)
+#   - assets/fonts/ZhiYueKai-Regular.ttf (glass titles; LXGW WenKai Screen)
 #
-# Source: third_party/retainpdf/fonts/SourceHanSerifSC-Bold.otf (SIL OFL 1.1,
-# see assets/fonts/OFL.txt for the redistributed subset).
+# Sources: third_party/retainpdf/fonts/SourceHanSerifSC-Bold.otf (SIL OFL 1.1,
+# see assets/fonts/OFL.txt) and third_party/fonts/lxgw-wenkai/
+# LXGWWenKaiScreen-Regular.ttf (SIL OFL 1.1, see assets/fonts/ZhiYueKai-OFL.txt).
 # Charset: GB2312 (6763 hanzi + full-width punctuation) + ASCII + general
 # punctuation + Latin-1. With the flags below the result is ~2.2MB.
 # Tooling: fontTools is a build-time tool only -- not a repository dependency.
@@ -13,6 +16,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SRC="$ROOT/third_party/retainpdf/fonts/SourceHanSerifSC-Bold.otf"
 OUT="$ROOT/assets/fonts/ZhiYueSerif-Bold.otf"
+KAI_SRC="$ROOT/third_party/fonts/lxgw-wenkai/LXGWWenKaiScreen-Regular.ttf"
+KAI_OUT="$ROOT/assets/fonts/ZhiYueKai-Regular.ttf"
 CHARS="$ROOT/build/zhizhiyue_chars.txt"
 mkdir -p "$(dirname "$OUT")" "$(dirname "$CHARS")"
 
@@ -40,6 +45,10 @@ else
   exit 1
 fi
 
-"${RUN[@]}" "$SRC" --text-file="$CHARS" --output-file="$OUT" \
-  --layout-features='kern' --no-hinting
-ls -la "$OUT"
+for pair in "$SRC:$OUT" "$KAI_SRC:$KAI_OUT"; do
+  src="${pair%%:*}"
+  out="${pair##*:}"
+  "${RUN[@]}" "$src" --text-file="$CHARS" --output-file="$out" \
+    --layout-features='kern' --no-hinting
+  ls -la "$out"
+done
