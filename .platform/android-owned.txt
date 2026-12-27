@@ -30,6 +30,7 @@ test/reader_tap_test.dart
 test/text_translation_test.dart
 test/refresh_rate_test.dart
 test/android_display_metrics_test.dart
+test/android_manifest_deeplink_test.dart
 
 # --- Android docs ---------------------------------------------------------
 docs/ANDROID_V1_PLAN.md
