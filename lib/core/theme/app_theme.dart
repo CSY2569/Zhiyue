@@ -1,146 +1,271 @@
 import 'package:flutter/material.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
+import 'package:rbwa/core/theme/halo_input_border.dart';
 import 'package:rbwa/core/theme/layout_metrics.dart';
 import 'package:rbwa/core/theme/reading_theme.dart';
 
+/// The 3px translucent focus halo painted around a focused input. A and B use
+/// the shared Mist tints; warm keeps its own accent.
+Color focusHalo(AppSkin skin, Brightness b, Color accent) {
+  if (skin == AppSkin.warm) return accent.withValues(alpha: 0.28);
+  return (b == Brightness.light
+          ? const Color(0xFF93B4D4)
+          : const Color(0xFF8FB6DF))
+      .withValues(alpha: 0.28);
+}
+
 /// Application theme definitions (FEATURES 8.2 / 8.11).
 ///
-/// Material 3 light + dark schemes. The seed color is a calm reading-friendly
-/// teal; both schemes are generated from it. The reader route additionally
-/// overrides the scheme per reading theme via [forReadingTheme] -- canvas /
-/// card / text colors then come from the active [ReadingPalette], which is
-/// attached as a theme extension so widgets can reach the bitmap filters.
+/// [forSkin] builds the app-wide theme (one [AppSkin] × [Brightness]) and
+/// attaches the reading palette independently of the skin, so the reader's
+/// bitmap filters and page surfaces ride along while the chrome stays on the
+/// skin's scheme. [light] and [dark] are the stock editorial entry points.
 class AppTheme {
   AppTheme._();
 
-  static const _seed = Color(0xFF2E6F6A);
+  /// Stock light / dark themes: the editorial skin with the default paper /
+  /// night reading palettes.
+  static ThemeData light() => forSkin(AppSkin.editorial, Brightness.light,
+      palette: ReadingPalette.paper);
 
-  /// Stock light / dark themes. The reading palettes already encode the
-  /// app's paper / night colors, so these delegate to [forReadingTheme]
-  /// instead of building a second scheme by hand.
-  static ThemeData light() => forReadingTheme(ReadingTheme.paper);
+  static ThemeData dark() => forSkin(AppSkin.editorial, Brightness.dark,
+      palette: ReadingPalette.night);
 
-  static ThemeData dark() => forReadingTheme(ReadingTheme.night);
-
-  /// Theme for the reader route under [theme] (FEATURES 8.11): scaffold
-  /// background becomes the palette canvas, cards / placeholders take the
-  /// palette surfaces, and the palette itself rides along as an extension.
-  static ThemeData forReadingTheme(ReadingTheme theme) {
-    final palette = readingPaletteFor(theme);
-    final seeded = ColorScheme.fromSeed(
-      seedColor: _seed,
-      brightness: palette.brightness,
-    );
+  /// App themes built from a [AppSkin] × [Brightness]; the reading page palette
+  /// rides along as a [ReadingPalette] extension (page rendering only).
+  static ThemeData forSkin(
+    AppSkin skin,
+    Brightness brightness, {
+    required ReadingPalette palette,
+  }) {
+    final t = SkinColors.of(skin, brightness);
+    final spec = SkinSpec.of(skin, brightness);
+    // Keep the pre-Mist accent as the seed. fromSeed derives secondaryContainer,
+    // tertiaryContainer, onSurfaceVariant and other neutral roles from it; the
+    // spec says only accent tokens change, so these roles must stay as they were.
+    final seed = switch ((skin, brightness)) {
+      (AppSkin.editorial, Brightness.light) => const Color(0xFFB23A2E),
+      (AppSkin.editorial, Brightness.dark) => const Color(0xFFD2604F),
+      (AppSkin.graphite, Brightness.light) => const Color(0xFFB8791F),
+      (AppSkin.graphite, Brightness.dark) => const Color(0xFFE0A458),
+      _ => t.accent, // warm keeps its own accent; C's palette is unchanged
+    };
+    final seeded = ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
     final scheme = seeded.copyWith(
-      surface: palette.canvas,
-      onSurface: palette.primaryText,
-      surfaceContainerLow: palette.pageCard,
-      surfaceContainerHighest: palette.placeholder,
+      primary: t.accent,
+      onPrimary: t.onAccent,
+      primaryContainer: t.accentContainer,
+      onPrimaryContainer: t.onAccentContainer,
+      secondary: t.secondary,
+      onSecondary: t.onSecondary,
+      error: t.error,
+      surface: t.background,
+      onSurface: t.text,
+      surfaceContainerLowest: t.background,
+      surfaceContainerLow: t.surface,
+      surfaceContainer: t.surface,
+      surfaceContainerHigh: t.surface,
+      surfaceContainerHighest: t.card,
+      outline: t.muted,
+      outlineVariant: t.hairline,
     );
-    return _base(scheme).copyWith(extensions: [palette]);
-  }
 
-  static ThemeData _base(ColorScheme scheme) {
-    // Overlay surfaces across the app use the panel radius and the panel fill
-    // so menus / sheets / dialogs read as the same material as the library's
-    // floating panels (see `core/widgets/app_overlay.dart`).
-    final radius = BorderRadius.circular(Golden.radiusPanel);
-    final overlay = scheme.surfaceContainerLow;
+    final baseText = ThemeData(brightness: brightness, colorScheme: scheme)
+        .textTheme
+        .apply(bodyColor: t.text, displayColor: t.text);
+    TextStyle? title(TextStyle? s) => s?.copyWith(
+          fontFamily: t.serifTitles ? 'ZhiYueSerif' : null,
+          fontWeight: t.serifTitles
+              ? FontWeight.w700
+              : (s.fontWeight ?? FontWeight.w600),
+          letterSpacing:
+              t.serifTitles ? (s.letterSpacing ?? 0) + 0.6 : s.letterSpacing,
+        );
+    // Graphite is the "tool" skin: its counts, progress and meta numbers use
+    // tabular figures so digits do not jitter as they change.
+    TextStyle? numeric(TextStyle? s) => skin == AppSkin.graphite
+        ? s?.copyWith(fontFeatures: const [FontFeature.tabularFigures()])
+        : s;
+    final textTheme = baseText.copyWith(
+      displayLarge: title(baseText.displayLarge),
+      displayMedium: title(baseText.displayMedium),
+      displaySmall: title(baseText.displaySmall),
+      headlineLarge: title(baseText.headlineLarge),
+      headlineMedium: title(baseText.headlineMedium),
+      headlineSmall: title(baseText.headlineSmall),
+      titleLarge: title(baseText.titleLarge),
+      titleMedium: t.serifTitles
+          ? title(baseText.titleMedium)
+          : baseText.titleMedium,
+      titleSmall: t.serifTitles
+          ? title(baseText.titleSmall)
+          : baseText.titleSmall,
+      bodyLarge: numeric(baseText.bodyLarge),
+      labelMedium: numeric(baseText.labelMedium),
+      labelSmall: numeric(baseText.labelSmall),
+    );
+
+    final radiusSmall = BorderRadius.circular(t.radiusSmall);
+    final radiusMedium = BorderRadius.circular(t.radiusMedium);
+    final radiusPanel = BorderRadius.circular(t.radiusPanel);
+    final hoverAlpha = brightness == Brightness.light ? 0.07 : 0.09;
+    final pressedAlpha = brightness == Brightness.light ? 0.12 : 0.15;
+    final inputRadius = radiusMedium;
+    final idleBorder = OutlineInputBorder(
+      borderRadius: inputRadius,
+      borderSide: BorderSide(color: t.hairline),
+    );
+    final errorBorder = OutlineInputBorder(
+      borderRadius: inputRadius,
+      borderSide: BorderSide(color: t.error),
+    );
 
     return ThemeData(
       useMaterial3: true,
+      brightness: brightness,
       colorScheme: scheme,
+      // Hover, press and keyboard-focus feedback are accent tints so every
+      // skin's interaction state reads as part of its palette.
+      hoverColor: t.accent.withValues(alpha: hoverAlpha),
+      splashColor: t.accent.withValues(alpha: pressedAlpha),
+      highlightColor: t.accent.withValues(alpha: pressedAlpha),
+      focusColor: t.accent.withValues(alpha: 0.18),
+      textTheme: textTheme,
       visualDensity: VisualDensity.adaptivePlatformDensity,
       appBarTheme: AppBarTheme(
-        backgroundColor: scheme.surface,
-        foregroundColor: scheme.onSurface,
+        backgroundColor: t.surface,
+        foregroundColor: t.text,
         elevation: 0,
         centerTitle: true,
       ),
-      // Popup menus (view mode, annotation actions): rounded panel, no hard
-      // shadow ring, serif-free but roomy rows.
       popupMenuTheme: PopupMenuThemeData(
-        color: overlay,
+        color: t.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 8,
         shape: RoundedRectangleBorder(
-          borderRadius: radius,
-          side: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: 0.5),
-          ),
-        ),
-        textStyle: TextStyle(
-          color: scheme.onSurface,
-          fontSize: 14,
-        ),
+            borderRadius: radiusPanel, side: BorderSide(color: t.hairline)),
+        textStyle: TextStyle(color: t.text, fontSize: 14),
       ),
-      // Bottom sheets: transparent host so AppSheet paints its own rounded
-      // panel (a coloured host would double the corner).
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: Colors.transparent,
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: t.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        modalBackgroundColor: Colors.transparent,
+        modalBackgroundColor: t.surface,
         modalElevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(Golden.radiusPanel),
-          ),
-        ),
+            borderRadius:
+                BorderRadius.vertical(top: Radius.circular(t.radiusPanel))),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: overlay,
+        backgroundColor: t.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: radius),
+        shape: RoundedRectangleBorder(
+            borderRadius: radiusPanel, side: BorderSide(color: t.hairline)),
+        titleTextStyle: title(baseText.titleLarge)?.copyWith(color: t.text),
+        contentTextStyle: TextStyle(color: t.text, fontSize: 14, height: 1.5),
       ),
-      // Snack bars: small floating pill, not a full-width bar, so they do not
-      // cover the shelf or the reader chrome.
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: scheme.inverseSurface,
-        contentTextStyle: TextStyle(
-          color: scheme.onInverseSurface,
-          fontSize: 13,
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Golden.radiusMedium),
-        ),
+        backgroundColor: t.text,
+        contentTextStyle: TextStyle(color: t.background, fontSize: 13),
+        shape: RoundedRectangleBorder(borderRadius: radiusMedium),
         insetPadding: const EdgeInsets.symmetric(
-          horizontal: Golden.s21,
-          vertical: Golden.s13,
-        ),
+            horizontal: Golden.s21, vertical: Golden.s13),
       ),
-      // Dividers inside overlays match the panel hairline.
-      dividerTheme: DividerThemeData(
-        color: scheme.outlineVariant.withValues(alpha: 0.6),
-        thickness: 1,
-        space: Golden.s21,
-      ),
-      // Tooltips follow the same radius family.
+      dividerTheme:
+          DividerThemeData(color: t.hairline, thickness: 1, space: Golden.s21),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
-          color: scheme.inverseSurface.withValues(alpha: 0.94),
-          borderRadius: BorderRadius.circular(Golden.radiusSmall),
-        ),
-        textStyle: TextStyle(color: scheme.onInverseSurface, fontSize: 12),
+            color: t.text.withValues(alpha: 0.94),
+            borderRadius: BorderRadius.circular(t.radiusSmall)),
+        textStyle: TextStyle(color: t.background, fontSize: 12),
       ),
-      // Chips / segmented controls (filter bar, settings) use full pills.
       chipTheme: ChipThemeData(
+        shape: RoundedRectangleBorder(borderRadius: radiusSmall),
+        side: BorderSide(color: t.hairline),
+        backgroundColor: t.card,
+        selectedColor: t.accentContainer,
+        labelStyle: TextStyle(color: t.text, fontSize: 13),
+        secondaryLabelStyle:
+            TextStyle(color: t.onAccentContainer, fontSize: 13),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+        backgroundColor: t.accent,
+        foregroundColor: t.onAccent,
         shape: const StadiumBorder(),
-        side: BorderSide.none,
-        backgroundColor: scheme.surfaceContainerHighest.withValues(
-          alpha: 0.6,
+      )),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+        foregroundColor: t.text,
+        side: BorderSide(color: t.hairline),
+        shape: const StadiumBorder(),
+      )),
+      textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+        foregroundColor: t.accent,
+        shape: RoundedRectangleBorder(borderRadius: radiusMedium),
+      )),
+      inputDecorationTheme: InputDecorationTheme(
+        isDense: true,
+        filled: true,
+        fillColor: t.card,
+        hintStyle: TextStyle(color: t.muted, fontSize: 13),
+        labelStyle: TextStyle(color: t.muted),
+        floatingLabelStyle: TextStyle(color: t.accent),
+        border: idleBorder,
+        enabledBorder: idleBorder,
+        focusedBorder: HaloOutlineInputBorder(
+          borderRadius: inputRadius,
+          borderSide: BorderSide(color: t.accent),
+          haloColor: focusHalo(skin, brightness, t.accent),
         ),
-        selectedColor: scheme.primaryContainer,
-        labelStyle: TextStyle(color: scheme.onSurface, fontSize: 13),
+        errorBorder: errorBorder,
+        focusedErrorBorder: errorBorder,
+        prefixIconConstraints:
+            const BoxConstraints(minWidth: 40, minHeight: 32),
+        suffixIconConstraints:
+            const BoxConstraints(minWidth: 40, minHeight: 32),
       ),
       sliderTheme: SliderThemeData(
-        activeTrackColor: scheme.primary,
-        inactiveTrackColor: scheme.primary.withValues(alpha: 0.18),
-        thumbColor: scheme.primary,
+        activeTrackColor: t.accent,
+        inactiveTrackColor: t.accent.withValues(alpha: 0.18),
+        thumbColor: t.accent,
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
       ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+          style: ButtonStyle(
+        visualDensity: const VisualDensity(vertical: -1),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        minimumSize: const WidgetStatePropertyAll(Size(0, 36)),
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 14),
+        ),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: radiusMedium),
+        ),
+        side: WidgetStatePropertyAll(BorderSide(color: t.hairline)),
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? t.accentContainer
+              : t.card,
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? t.onAccentContainer
+              : t.muted,
+        ),
+        overlayColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.pressed)
+              ? t.accent.withValues(alpha: pressedAlpha)
+              : states.contains(WidgetState.hovered)
+                  ? t.accent.withValues(alpha: hoverAlpha)
+                  : null,
+        ),
+      )),
+      extensions: [spec, palette],
     );
   }
 }

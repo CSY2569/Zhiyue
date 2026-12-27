@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/utils/clipboard.dart';
 import 'package:rbwa/features/ai/widgets/latex.dart';
 import 'package:rbwa/src/rust/models/ai.dart';
@@ -53,14 +54,17 @@ class AiMessageBubble extends StatelessWidget {
   Future<void> _copy(BuildContext context) =>
       copyTextWithSnack(context, content, okLabel: '已复制该消息');
 
-  /// The screenshot widget (live PNG or the persisted file).
-  Widget _buildImage() {
+  /// The screenshot widget (live PNG or the persisted file). [cacheWidth]
+  /// downsamples the decode for the 220dp thumbnail slot (440 = 2x DPR, M6);
+  /// the full-size dialog decodes without it.
+  Widget _buildImage({int? cacheWidth}) {
     if (imagePng != null) {
-      return Image.memory(imagePng!, fit: BoxFit.contain);
+      return Image.memory(imagePng!, fit: BoxFit.contain, cacheWidth: cacheWidth);
     }
     return Image.file(
       File(imagePath!),
       fit: BoxFit.contain,
+      cacheWidth: cacheWidth,
       errorBuilder: (_, _, _) =>
           const Icon(LucideIcons.imageOff, color: Colors.black45),
     );
@@ -131,14 +135,20 @@ class AiMessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final spec = theme.extension<SkinSpec>();
+    final radius = BorderRadius.circular(spec?.radiusMedium ?? 8);
+    final imageRadius = BorderRadius.circular(spec?.radiusSmall ?? 6);
     final isUser = role == AiRole.user;
-    final image = imagePng != null || imagePath != null ? _buildImage() : null;
+    final image = imagePng != null || imagePath != null
+        ? _buildImage(cacheWidth: 440)
+        : null;
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(
         onSecondaryTapDown: (_) => _copy(context),
         onLongPress: () => _copy(context),
         child: Container(
+          key: const Key('message-bubble'),
           margin: const EdgeInsets.symmetric(vertical: 4),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           constraints: BoxConstraints(maxWidth: maxWidth),
@@ -146,7 +156,7 @@ class AiMessageBubble extends StatelessWidget {
             color: isUser
                 ? theme.colorScheme.primaryContainer
                 : (aiColor ?? theme.colorScheme.surfaceContainerHigh),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: radius,
           ),
           child: isUser
               ? Column(
@@ -161,7 +171,7 @@ class AiMessageBubble extends StatelessWidget {
                         child: MouseRegion(
                           cursor: SystemMouseCursors.click,
                           child: ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: imageRadius,
                             child: SizedBox(
                               width: 220,
                               height: 150,
@@ -181,28 +191,37 @@ class AiMessageBubble extends StatelessWidget {
                   children: [
                     if (_buildAnnotation(theme) != null)
                       _buildAnnotation(theme)!,
-                    MarkdownBody(
-                      // GFM is the default extension set.
-                      data: streaming ? '$content\n\n▍' : content,
-                      // $...$ / $$...$$ / \(...\) / \[...\] render as real
-                      // equations (flutter_math_fork), all three AI surfaces
-                      // (side panel / result card / history page) share this
-                      // bubble.
-                      inlineSyntaxes: latexInlineSyntaxes,
-                      builders: latexBuilders,
-                      // Never load remote images from model output: a
-                      // prompt-injected reply could otherwise be used as a
-                      // tracking pixel / limited data-exfiltration channel.
-                      sizedImageBuilder: (config) =>
-                          _BlockedImage(alt: config.alt),
-                      styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
-                        p: theme.textTheme.bodySmall,
-                        codeblockDecoration: BoxDecoration(
-                          color: theme.colorScheme.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(6),
+                    // While streaming, render plain text with a cursor (C1):
+                    // re-parsing the whole accumulated answer as Markdown +
+                    // LaTeX on every 80ms flush is O(n^2) over the turn. The
+                    // finished bubble switches to MarkdownBody exactly once.
+                    // Text stays selectable inside the panel's SelectionArea.
+                    if (streaming)
+                      Text('$content▍', style: theme.textTheme.bodySmall)
+                    else
+                      MarkdownBody(
+                        // GFM is the default extension set.
+                        data: content,
+                        // $...$ / $$...$$ / \(...\) / \[...\] render as real
+                        // equations (flutter_math_fork), all three AI surfaces
+                        // (side panel / result card / history page) share this
+                        // bubble.
+                        inlineSyntaxes: latexInlineSyntaxes,
+                        builders: latexBuilders,
+                        // Never load remote images from model output: a
+                        // prompt-injected reply could otherwise be used as a
+                        // tracking pixel / limited data-exfiltration channel.
+                        sizedImageBuilder: (config) =>
+                            _BlockedImage(alt: config.alt),
+                        styleSheet:
+                            MarkdownStyleSheet.fromTheme(theme).copyWith(
+                          p: theme.textTheme.bodySmall,
+                          codeblockDecoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
                         ),
                       ),
-                    ),
                   ],
                 ),
         ),
@@ -222,11 +241,14 @@ class _BlockedImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final radius = BorderRadius.circular(
+      theme.extension<SkinSpec>()?.radiusSmall ?? 6,
+    );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: radius,
         border: Border.all(
           color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
         ),

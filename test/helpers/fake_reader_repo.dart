@@ -24,6 +24,8 @@ class FakeReaderRepository extends ReaderRepository {
     this.hasText = false,
     this.pageWidth = 400,
     this.pageHeight = 565,
+    this.bitmapWidth,
+    this.bitmapHeight,
   });
 
   final rust.OpenBookResult openBookResult;
@@ -31,21 +33,42 @@ class FakeReaderRepository extends ReaderRepository {
   final List<CharBox> charBoxes;
   final List<OutlineEntry> outlineEntries;
   final bool hasText;
+  /// True page size reported by the renderer (points).
   final int pageWidth;
   final int pageHeight;
+  /// Rendered bitmap pixels, when they differ from the true page size (e.g.
+  /// the Rust pixel cap clamped it). Defaults to the true page size.
+  final int? bitmapWidth;
+  final int? bitmapHeight;
 
   /// Paths passed to [openBook], in call order.
   final opened = <String>[];
 
+  /// Override for the result of [restoreProgress]; by default it returns
+  /// [progress] with no error.
+  rust.RestoreProgressResult? restoreResult;
+
+  /// Calls made to [restoreProgress], in call order.
+  final restoreCalls = <({int bookId, double scaleFactor})>[];
+
   /// Number of [renderThumbnail] calls (cache-hit assertions).
   int thumbnailCalls = 0;
 
-  rust.PageRenderResult _bitmap() => rust.PageRenderResult(
-        width: pageWidth,
-        height: pageHeight,
-        rgba: Uint8List(pageWidth * pageHeight * 4),
-        error: null,
-      );
+  /// Calls made to [saveProgress], in call order.
+  final saves = <({int bookId, int page, double zoom, String viewMode})>[];
+
+  rust.PageRenderResult _bitmap() {
+    final w = bitmapWidth ?? pageWidth;
+    final h = bitmapHeight ?? pageHeight;
+    return rust.PageRenderResult(
+      width: w,
+      height: h,
+      pageWidth: pageWidth.toDouble(),
+      pageHeight: pageHeight.toDouble(),
+      rgba: Uint8List(w * h * 4),
+      error: null,
+    );
+  }
 
   @override
   Future<rust.OpenBookResult> openBook(String storedPath) async {
@@ -55,6 +78,16 @@ class FakeReaderRepository extends ReaderRepository {
 
   @override
   Future<ReadingProgress?> getProgress(int bookId) async => progress;
+
+  @override
+  Future<rust.RestoreProgressResult> restoreProgress(
+    int bookId,
+    double scaleFactor,
+  ) async {
+    restoreCalls.add((bookId: bookId, scaleFactor: scaleFactor));
+    return restoreResult ??
+        rust.RestoreProgressResult(progress: progress, error: null);
+  }
 
   @override
   Future<rust.PageRenderResult> renderPage(
@@ -139,7 +172,10 @@ class FakeReaderRepository extends ReaderRepository {
     int page,
     double zoom,
     String viewMode,
-  ) async => 1;
+  ) async {
+    saves.add((bookId: bookId, page: page, zoom: zoom, viewMode: viewMode));
+    return 1;
+  }
 
   @override
   Future<List<TextAnnotation>> listAnnotations(int bookId) async => const [];

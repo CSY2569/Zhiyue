@@ -152,7 +152,10 @@ void main() {
 
     // The captured PNG (kept on the vision user message) is pixel-exact:
     // dimensions = selection x device pixel ratio, sampled pixels all red.
-    final png = thread.messages.first.imagePng!;
+    // M3: bytes live in the persistence layer once the append succeeded;
+    // the in-memory message keeps only the path.
+    final png = repo.savedImages.values.first.single;
+    expect(thread.messages.first.imagePath, isNotNull);
     late ui.Image img;
     late ByteData raw;
     await tester.runAsync(() async {

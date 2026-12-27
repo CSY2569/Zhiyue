@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
+
 /// Shared building blocks for the settings surfaces (设置主页 + 对照阅读区).
 ///
-/// The page is a centered, width-capped column of [SettingsSection] cards.
-/// Cards are the only structural device: each groups related settings behind
-/// one header, and controls sit in the card body with consistent rhythm.
+/// The page is a centered, width-capped column of [SettingsSection] panels.
+/// Panels are the only structural device: each groups related settings behind
+/// one header, and controls sit in the panel body with consistent rhythm.
 ///
 /// Layout rule that this file exists to enforce: **wide controls must never
 /// go in a `ListTile.trailing` slot** (SegmentedButton / Slider / chip rows
 /// overflow it and trip a layout assertion). Use [SettingsControlRow], which
 /// stacks the label above a full-width, left-aligned control.
 
-/// A titled card grouping related settings.
+/// A titled panel grouping related settings.
 class SettingsSection extends StatelessWidget {
   const SettingsSection({
     super.key,
@@ -29,63 +31,81 @@ class SettingsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 12),
-      color: theme.colorScheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: theme.colorScheme.outlineVariant),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (icon != null) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(top: 1),
-                    child: Icon(icon, size: 20, color: theme.colorScheme.primary),
-                  ),
-                  const SizedBox(width: 10),
-                ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: theme.textTheme.titleSmall
-                            ?.copyWith(fontWeight: FontWeight.w600),
+    final spec = theme.extension<SkinSpec>();
+    final borderRadius = BorderRadius.circular(spec?.panelRadius ?? 14);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: DecoratedBox(
+        key: const Key('settings-section'),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerLow,
+          borderRadius: borderRadius,
+          border: Border.all(
+            color: spec?.hairline ?? theme.colorScheme.outlineVariant,
+          ),
+          boxShadow: spec?.panelShadow,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: borderRadius,
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (icon != null) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: Icon(
+                          icon,
+                          size: 20,
+                          color: theme.colorScheme.primary,
+                        ),
                       ),
-                      if (description != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: Text(
-                            description!,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: spec?.serifTitles == true
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
                             ),
                           ),
-                        ),
-                    ],
-                  ),
+                          if (description != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                description!,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children,
+                ),
+              ),
+            ],
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: children,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -234,20 +254,40 @@ class SettingsTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final singleLine = maxLines == 1;
+    final field = TextField(
+      controller: controller,
+      obscureText: obscure,
+      onChanged: onChanged,
+      minLines: minLines,
+      maxLines: maxLines,
+      decoration: InputDecoration(
+        hintText: hint,
+        isDense: true,
+        contentPadding: singleLine
+            ? const EdgeInsets.symmetric(horizontal: 12, vertical: 0)
+            : const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        constraints:
+            singleLine ? const BoxConstraints.tightFor(height: 36) : null,
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: TextField(
-        controller: controller,
-        obscureText: obscure,
-        onChanged: onChanged,
-        minLines: minLines,
-        maxLines: maxLines,
-        decoration: InputDecoration(
-          labelText: label,
-          hintText: hint,
-          isDense: true,
-          border: const OutlineInputBorder(),
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 6),
+          field,
+        ],
       ),
     );
   }

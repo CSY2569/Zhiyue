@@ -13,7 +13,7 @@ import 'ocr.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'pdf/types.dart';
 
-// These functions are ignored because they are not marked as `pub`: `ai_client`, `builtin_search_stream`, `compose_system`, `current_bitmap`, `current_boxes`, `current_page_has_text`, `current_thumbnail`, `drain_stream`, `ensure_api_key`, `ensure_vision_api_key`, `err`, `hash_file`, `history_with_system`, `import_book_inner`, `index_ocr_result`, `index_state`, `init_result`, `ok`, `open_book_blocking`, `open_error`, `page_render_result`, `rebuild_cover_file`, `render_task_error`, `resolve_ai_image_path`, `save_ai_image`, `save_cover_thumbnail`, `save_rgba_as_png`, `search_system_prompt`, `system_message`, `system_prompt_for`, `try_init_at`, `try_init`, `wrap_input`, `wrap_untrusted_input`
+// These functions are ignored because they are not marked as `pub`: `ai_client`, `builtin_search_stream`, `compose_system`, `current_bitmap`, `current_boxes`, `current_page_has_text`, `current_thumbnail`, `drain_stream`, `ensure_api_key`, `ensure_vision_api_key`, `err`, `hash_file`, `history_with_system`, `import_book_inner`, `index_ocr_result`, `index_state`, `init_result`, `ok`, `open_book_blocking`, `open_error`, `page_render_result`, `rebuild_cover_file`, `render_task_error`, `resolve_ai_image_path`, `save_ai_image`, `save_cover_thumbnail`, `save_rgba_as_png`, `scan_page_blocking`, `search_system_prompt`, `system_message`, `system_prompt_for`, `try_init_at`, `try_init`, `wrap_input`, `wrap_untrusted_input`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `ActionPrompt`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
 
@@ -53,6 +53,15 @@ Future<InitResult> initCoreWithDataDir({required String dataDir}) =>
 /// Panics if called before `init_core()` (programming error).
 Future<String?> getSetting({required String key}) =>
     RustLib.instance.api.crateApiGetSetting(key: key);
+
+/// Read a setting value by key, keeping an absent key distinct from a read
+/// failure. Unlike [get_setting], a SQLite error is reported in `error`
+/// instead of being collapsed into `None`.
+///
+/// # Panics
+/// Panics if called before `init_core()` (programming error).
+Future<GetSettingResult> getSettingStrict({required String key}) =>
+    RustLib.instance.api.crateApiGetSettingStrict(key: key);
 
 /// Write a setting value by key (upsert). Skeleton helper for theme etc.
 /// Returns 1 on success, 0 on failure.
@@ -190,8 +199,12 @@ Future<int> deleteCategory({required PlatformInt64 id}) =>
 Future<OpenBookResult> openBook({required String storedPath}) =>
     RustLib.instance.api.crateApiOpenBook(storedPath: storedPath);
 
-/// Close the currently-open document, freeing its memory.
-Future<void> closeBook() => RustLib.instance.api.crateApiCloseBook();
+/// Close the document at [stored_path], freeing its memory. Path-guarded and
+/// sync: a reader-exit close dispatched before the next book's open must not
+/// tear down the NEW document if it lands late (reader A -> reader B), and a
+/// sync dispatch cannot queue behind seconds-long async OCR work.
+Future<void> closeBook({required String storedPath}) =>
+    RustLib.instance.api.crateApiCloseBook(storedPath: storedPath);
 
 /// Render a page (0-indexed) to an RGBA bitmap (FEATURES 3.6.2 / 7.3).
 /// `zoom` is the user zoom factor (1.0 = 100%); `dpi_scale` is the device
@@ -271,8 +284,27 @@ Future<int> resetOutline({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiResetOutline(bookId: bookId);
 
 /// Load the saved reading position for a book. Returns `None` on first open.
+///
+/// Raw read-only access: it returns the stored zoom verbatim, including
+/// legacy-basis rows. The reader MUST use [restore_progress] instead, which
+/// converts a legacy zoom once using the current display scale factor.
 Future<ReadingProgress?> getProgress({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiGetProgress(bookId: bookId);
+
+/// Restore saved progress, converting a legacy zoom exactly once by the
+/// current display scale factor (`K`).
+///
+/// Errors are carried in the sentinel field (never `Result` over FRB): on
+/// error `progress` is `None` and the reader aborts opening rather than
+/// displaying a wrong zoom. The conversion and its basis update commit
+/// atomically in the repository.
+Future<RestoreProgressResult> restoreProgress({
+  required PlatformInt64 bookId,
+  required double scaleFactor,
+}) => RustLib.instance.api.crateApiRestoreProgress(
+  bookId: bookId,
+  scaleFactor: scaleFactor,
+);
 
 /// Last-read page of every book, for the library shelf's progress line.
 /// Books without saved progress are absent (the card shows 0 / total).
@@ -531,6 +563,14 @@ Future<bool> pageHasText({
   required PlatformInt64 bookId,
   required PlatformInt64 page,
 }) => RustLib.instance.api.crateApiPageHasText(bookId: bookId, page: page);
+
+/// Release the resident OCR engines (both modes), freeing the ONNX sessions
+/// and model weights (hundreds of MB for the server set). The UI calls this
+/// when leaving the reader or under system memory pressure; the next scan
+/// reloads lazily. A running whole-book translation keeps its engine --
+/// dropping it mid-job would only force an immediate reload.
+Future<bool> releaseOcrEngine() =>
+    RustLib.instance.api.crateApiReleaseOcrEngine();
 
 /// The cached scan result for a page, if any (FEATURES 7.1.4). The Flutter
 /// side queries this to build the invisible text layer without re-scanning.
@@ -845,6 +885,29 @@ class ExportResult {
           error == other.error;
 }
 
+/// Result of a strict settings read: either the stored value (or `None` when
+/// the key is absent), or an error message when the read itself failed.
+class GetSettingResult {
+  /// Stored value; `None` when the key is absent.
+  final String? value;
+
+  /// Human-readable error if the read failed; `None` on success.
+  final String? error;
+
+  const GetSettingResult({this.value, this.error});
+
+  @override
+  int get hashCode => value.hashCode ^ error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GetSettingResult &&
+          runtimeType == other.runtimeType &&
+          value == other.value &&
+          error == other.error;
+}
+
 /// Glossary entries (plan §4.4).
 class GlossaryResult {
   final List<GlossaryEntry> entries;
@@ -1028,6 +1091,14 @@ class PageRenderResult {
   final int width;
   final int height;
 
+  /// True page width in points (PDF points; image books: original pixels).
+  /// Independent of the rendered bitmap size; a pixel-cap clamp only
+  /// reduces [width]/[height], never these geometry values.
+  final double pageWidth;
+
+  /// True page height in points; see [PageRenderResult::page_width].
+  final double pageHeight;
+
   /// RGBA pixels, row-major, length = width * height * 4.
   final Uint8List rgba;
   final String? error;
@@ -1035,13 +1106,20 @@ class PageRenderResult {
   const PageRenderResult({
     required this.width,
     required this.height,
+    required this.pageWidth,
+    required this.pageHeight,
     required this.rgba,
     this.error,
   });
 
   @override
   int get hashCode =>
-      width.hashCode ^ height.hashCode ^ rgba.hashCode ^ error.hashCode;
+      width.hashCode ^
+      height.hashCode ^
+      pageWidth.hashCode ^
+      pageHeight.hashCode ^
+      rgba.hashCode ^
+      error.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1050,7 +1128,28 @@ class PageRenderResult {
           runtimeType == other.runtimeType &&
           width == other.width &&
           height == other.height &&
+          pageWidth == other.pageWidth &&
+          pageHeight == other.pageHeight &&
           rgba == other.rgba &&
+          error == other.error;
+}
+
+/// Result of restoring reading progress for the current display scale.
+class RestoreProgressResult {
+  final ReadingProgress? progress;
+  final String? error;
+
+  const RestoreProgressResult({this.progress, this.error});
+
+  @override
+  int get hashCode => progress.hashCode ^ error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RestoreProgressResult &&
+          runtimeType == other.runtimeType &&
+          progress == other.progress &&
           error == other.error;
 }
 

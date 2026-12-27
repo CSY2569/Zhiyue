@@ -19,6 +19,73 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
+// Returns the metrics of the monitor the window is currently on. The monitor
+// geometry is in logical (application) pixels; physical size is in
+// millimeters. Returns null when no monitor is available.
+static FlMethodResponse* display_get_current_monitor_metrics(
+    GtkWindow* window) {
+  GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(window));
+  GdkMonitor* monitor = nullptr;
+  if (display != nullptr) {
+    GdkWindow* gdk_window = gtk_widget_get_window(GTK_WIDGET(window));
+    if (gdk_window != nullptr) {
+      monitor = gdk_display_get_monitor_at_window(display, gdk_window);
+    }
+    if (monitor == nullptr) {
+      monitor = gdk_display_get_primary_monitor(display);
+    }
+    if (monitor == nullptr && gdk_display_get_n_monitors(display) > 0) {
+      monitor = gdk_display_get_monitor(display, 0);
+    }
+  }
+  if (monitor == nullptr) {
+    return FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  }
+
+  GdkRectangle geometry;
+  gdk_monitor_get_geometry(monitor, &geometry);
+  const gchar* manufacturer = gdk_monitor_get_manufacturer(monitor);
+  const gchar* model = gdk_monitor_get_model(monitor);
+
+  g_autoptr(FlValue) result = fl_value_new_map();
+  fl_value_set_string_take(result, "logicalWidth",
+                           fl_value_new_int(geometry.width));
+  fl_value_set_string_take(result, "logicalHeight",
+                           fl_value_new_int(geometry.height));
+  fl_value_set_string_take(result, "physicalWidthMm",
+                           fl_value_new_int(gdk_monitor_get_width_mm(monitor)));
+  fl_value_set_string_take(result, "physicalHeightMm",
+                           fl_value_new_int(gdk_monitor_get_height_mm(monitor)));
+  fl_value_set_string_take(
+      result, "manufacturer",
+      fl_value_new_string(manufacturer == nullptr ? "" : manufacturer));
+  fl_value_set_string_take(result, "model",
+                           fl_value_new_string(model == nullptr ? "" : model));
+  return FL_METHOD_RESPONSE(fl_method_success_response_new(result));
+}
+
+// Handles calls on the com.zhiyue/display method channel.
+static void display_channel_method_call_cb(FlMethodChannel* channel,
+                                           FlMethodCall* method_call,
+                                           gpointer user_data) {
+  (void)channel;
+  if (g_strcmp0(fl_method_call_get_name(method_call),
+                "getCurrentMonitorMetrics") != 0) {
+    g_autoptr(GError) error = nullptr;
+    if (!fl_method_call_respond_not_implemented(method_call, &error)) {
+      g_warning("Failed to respond to display method call: %s", error->message);
+    }
+    return;
+  }
+
+  g_autoptr(FlMethodResponse) response =
+      display_get_current_monitor_metrics(GTK_WINDOW(user_data));
+  g_autoptr(GError) error = nullptr;
+  if (!fl_method_call_respond(method_call, response, &error)) {
+    g_warning("Failed to respond to display method call: %s", error->message);
+  }
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
@@ -88,6 +155,16 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+
+  // Query-only monitor metrics channel. Display changes are observed from
+  // window/display events on the Dart side, not by polling.
+  FlBinaryMessenger* messenger =
+      fl_engine_get_binary_messenger(fl_view_get_engine(view));
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  g_autoptr(FlMethodChannel) channel = fl_method_channel_new(
+      messenger, "com.zhiyue/display", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(
+      channel, display_channel_method_call_cb, window, nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

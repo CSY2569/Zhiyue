@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
+import 'package:rbwa/core/widgets/app_overlay.dart';
 import 'package:rbwa/features/annotation/annotation_icons.dart';
 import 'package:rbwa/features/annotation/providers/annotation_provider.dart';
 import 'package:rbwa/features/annotation/providers/selection_provider.dart';
@@ -89,6 +91,11 @@ class _NotePopupState extends ConsumerState<NotePopup> {
           screen.height / 2 - _size.height / 2 - 40,
         );
     final theme = Theme.of(context);
+    final spec = theme.extension<SkinSpec>();
+    final radius = BorderRadius.circular(
+      spec?.radiusMedium ?? 13,
+    );
+    final shadow = spec?.panelShadow ?? const [];
 
     return Positioned(
       left: pos.dx,
@@ -98,82 +105,91 @@ class _NotePopupState extends ConsumerState<NotePopup> {
         onPanUpdate: (d) => setState(
           () => _dragPos = Offset(pos.dx + d.delta.dx, pos.dy + d.delta.dy),
         ),
-        child: Material(
-          elevation: 4,
-          borderRadius: BorderRadius.circular(8),
-          color: theme.colorScheme.surfaceContainerHigh,
-          child: SizedBox(
-            width: _size.width,
-            height: _size.height,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        textAnnotationIcon(ann.kind),
-                        size: 20,
-                        color: theme.colorScheme.primary,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        '第 ${ann.page + 1} 页 · 笔记',
-                        style: theme.textTheme.titleSmall,
-                      ),
-                      const Spacer(),
-                      IconButton(
-                        icon: const Icon(LucideIcons.x, size: 20),
-                        visualDensity: VisualDensity.compact,
-                        tooltip: '关闭',
-                        onPressed: () =>
-                            ref.read(selectionProvider.notifier).closeNote(),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    ann.text ?? '(无选区文本)',
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+        child: Container(
+          key: const Key('note-popup-surface'),
+          decoration: BoxDecoration(
+            color: appOverlayColor(context),
+            borderRadius: radius,
+            border: Border.all(color: appOverlayBorder(context)),
+            boxShadow: shadow,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            clipBehavior: Clip.antiAlias,
+            borderRadius: radius,
+            child: SizedBox(
+              width: _size.width,
+              height: _size.height,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          textAnnotationIcon(ann.kind),
+                          size: 20,
+                          color: theme.colorScheme.primary,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '第 ${ann.page + 1} 页 · 笔记',
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          icon: const Icon(LucideIcons.x, size: 20),
+                          visualDensity: VisualDensity.compact,
+                          tooltip: '关闭',
+                          onPressed: () =>
+                              ref.read(selectionProvider.notifier).closeNote(),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      autofocus: true,
-                      maxLines: null,
-                      decoration: const InputDecoration(
-                        isDense: true,
-                        hintText: '编辑笔记…',
-                        border: OutlineInputBorder(),
+                    const SizedBox(height: 4),
+                    Text(
+                      ann.text ?? '(无选区文本)',
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      TextButton.icon(
-                        onPressed: () => _delete(ann.id),
-                        icon: const Icon(LucideIcons.trash2, size: 20),
-                        label: const Text('删除'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: theme.colorScheme.error,
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _controller,
+                        autofocus: true,
+                        maxLines: null,
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          hintText: '编辑笔记…',
+                          border: OutlineInputBorder(),
                         ),
                       ),
-                      const Spacer(),
-                      FilledButton(
-                        onPressed: () => _save(ann.id),
-                        child: const Text('保存'),
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () => _delete(ann.id),
+                          icon: const Icon(LucideIcons.trash2, size: 20),
+                          label: const Text('删除'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: theme.colorScheme.error,
+                          ),
+                        ),
+                        const Spacer(),
+                        FilledButton(
+                          onPressed: () => _save(ann.id),
+                          child: const Text('保存'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

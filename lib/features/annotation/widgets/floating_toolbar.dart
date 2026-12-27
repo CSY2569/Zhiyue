@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
-import 'package:rbwa/core/theme/layout_metrics.dart';
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/widgets/app_overlay.dart';
 import 'package:rbwa/core/utils/clipboard.dart';
 import 'package:rbwa/features/ai/providers/ai_provider.dart';
@@ -75,12 +75,19 @@ class _FloatingToolbarState extends ConsumerState<FloatingToolbar> {
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(selectionProvider);
-    final sel = state.selection;
-    final anchor = state.toolbarAnchor;
-    if (sel == null || anchor == null || state.composerPos != null) {
-      return const SizedBox.shrink();
-    }
+    // Select only what the bar renders, and select to null while hidden:
+    // selection drags clear the anchor on every move, so watching the whole
+    // state rebuilt the (hidden) bar on every pointer move. The record
+    // compares by value -- the bar rebuilds only when the selection, anchor
+    // or dragged position actually changes.
+    final visible = ref.watch(selectionProvider.select((s) {
+      final sel = s.selection;
+      final anchor = s.toolbarAnchor;
+      if (sel == null || anchor == null || s.composerPos != null) return null;
+      return (sel, anchor, s.toolbarPos);
+    }));
+    if (visible == null) return const SizedBox.shrink();
+    final (sel, anchor, toolbarPos) = visible;
 
     // "Compact" is about how much width the bar has, not just the platform:
     // a half-width tablet split still cannot fit eight labelled buttons.
@@ -112,7 +119,7 @@ class _FloatingToolbarState extends ConsumerState<FloatingToolbar> {
           delegate: _ToolbarLayout(
             anchor: anchor,
             screen: screen,
-            pos: state.toolbarPos,
+            pos: toolbarPos,
           ),
           // `CustomSingleChildLayout` hands the child LOOSE constraints, so a
           // Row/Column here would size to infinity. IntrinsicWidth makes the
@@ -152,22 +159,33 @@ class _FloatingToolbarState extends ConsumerState<FloatingToolbar> {
         ));
   }
 
-  /// Panel-styled container shared by both layouts (18dp radius, overlay
-  /// fill, hairline border, soft shadow) so the bar matches the library's
-  /// floating panels and the AI result card.
+  /// Panel-styled container shared by both layouts (skin panel radius,
+  /// overlay fill, hairline border, panel shadow) so the bar matches the
+  /// library's floating panels and the AI result card.
   Widget _panel(BuildContext context, Widget child) {
+    final theme = Theme.of(context);
+    final spec = theme.extension<SkinSpec>();
+    final radius = BorderRadius.circular(
+      spec?.panelRadius ?? 18,
+    );
+    final shadow = spec?.panelShadow ?? const [];
     // `Material` (not DecoratedBox) so the inner InkWells have an ink
-    // surface; the visual language still comes from the panel decoration.
-    return Material(
+    // surface; the visual language (fill, border, radius, shadow) comes from
+    // the skin's panel tokens.
+    return Container(
       key: const Key('selection-toolbar-surface'),
-      color: appOverlayColor(context),
-      elevation: 0,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Golden.radiusPanel),
-        side: BorderSide(color: appOverlayBorder(context)),
+      decoration: BoxDecoration(
+        color: appOverlayColor(context),
+        borderRadius: radius,
+        border: Border.all(color: appOverlayBorder(context)),
+        boxShadow: shadow,
       ),
-      child: child,
+      child: Material(
+        type: MaterialType.transparency,
+        clipBehavior: Clip.antiAlias,
+        borderRadius: radius,
+        child: child,
+      ),
     );
   }
 
@@ -410,6 +428,10 @@ class _ToolButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final spec = theme.extension<SkinSpec>();
+    final radiusSmall = BorderRadius.circular(
+      spec?.radiusSmall ?? 8,
+    );
     final glyph = Icon(
       icon,
       size: 20,
@@ -420,14 +442,14 @@ class _ToolButton extends StatelessWidget {
         message: label,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(Golden.radiusSmall),
+          borderRadius: radiusSmall,
           child: Center(child: glyph),
         ),
       );
     }
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(Golden.radiusSmall),
+      borderRadius: radiusSmall,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
         child: Row(

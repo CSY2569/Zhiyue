@@ -75,6 +75,27 @@ impl FlatDocument {
     pub fn to_json(&self) -> String {
         serde_json::to_string(self).unwrap_or_default()
     }
+
+    /// Stream the payload to [path] page by page (M9): [Self::to_json]
+    /// materializes the whole-book JSON String on top of the in-memory block
+    /// table -- two full copies of the document resident at once. Per-page
+    /// serialization keeps only one page's buffer alive. Output is identical
+    /// to `to_json` (same field order).
+    pub fn write_json(&self, path: &std::path::Path) -> std::io::Result<()> {
+        use std::io::Write;
+        let mut w = std::io::BufWriter::new(std::fs::File::create(path)?);
+        w.write_all(b"{\"provider\":")?;
+        serde_json::to_writer(&mut w, self.provider).map_err(std::io::Error::other)?;
+        w.write_all(b",\"pages\":[")?;
+        for (i, page) in self.pages.iter().enumerate() {
+            if i > 0 {
+                w.write_all(b",")?;
+            }
+            serde_json::to_writer(&mut w, page).map_err(std::io::Error::other)?;
+        }
+        w.write_all(b"]}")?;
+        w.flush()
+    }
 }
 
 // =============================================================================
@@ -978,22 +999,37 @@ pub fn build_page_blocks(
         return Ok(Vec::new());
     }
 
-    // Pass 1: chars + margins + page size for the requested pages AND their
-    // immediate neighbours (noise detection needs both). The cache keeps a
-    // contiguous run from re-extracting the same page repeatedly.
+    // One independent document handle for the whole batch: re-parsing the
+    // file per candidate page cost O(pages) full opens (a 500-page book paid
+    // 1000+). Each extraction still takes PDFIUM_LOCK individually, so the
+    // reader's renders interleave between pages.
+    let doc = crate::pdf::open_independent(stored_path)?;
+
+    // Fused pass: extract p-1/p/p+1 on demand, build page p, then evict
+    // cached pages no remaining request can need. For a contiguous run this
+    // is a 3-page sliding window -- peak memory O(one page) instead of
+    // O(whole book) (a dense book cached hundreds of MB of char geometry).
     let mut cache: std::collections::HashMap<i64, PageData> = std::collections::HashMap::new();
     let total = pages.len() as i64;
-    for (idx, page) in pages.iter().enumerate() {
+    // suffix_min[i] = min(pages[i..]): after page idx, any cached page below
+    // suffix_min[idx+1] - 1 can never be needed again (safe for unsorted or
+    // non-contiguous subsets too, not just the whole-book run).
+    let mut suffix_min = vec![i64::MAX; pages.len() + 1];
+    for i in (0..pages.len()).rev() {
+        suffix_min[i] = suffix_min[i + 1].min(pages[i]);
+    }
+    let mut out = Vec::with_capacity(pages.len());
+    for (idx, page_no) in pages.iter().enumerate() {
         on_progress(
             idx as i64,
             total,
             format!("构建文档结构 {}/{}", idx + 1, total),
         );
-        for candidate in [*page - 1, *page, *page + 1] {
+        for candidate in [*page_no - 1, *page_no, *page_no + 1] {
             if candidate < 1 || cache.contains_key(&candidate) {
                 continue;
             }
-            let data = crate::pdf::with_document_file(stored_path, |doc| {
+            let data = crate::pdf::with_pdfium_lock(|_| {
                 let count = doc.pages().len() as i64;
                 if candidate > count {
                     return Ok(None);
@@ -1003,7 +1039,7 @@ pub fn build_page_blocks(
                     .get((candidate - 1) as pdfium_render::prelude::PdfPageIndex)?;
                 let width = pg.width().value as f64;
                 let height = pg.height().value as f64;
-                let chars = collect_page_chars(doc, candidate)?;
+                let chars = collect_page_chars(&doc, candidate)?;
                 let margins = margin_line_texts(&chars);
                 Ok(Some(PageData {
                     chars,
@@ -1016,10 +1052,6 @@ pub fn build_page_blocks(
                 cache.insert(candidate, data);
             }
         }
-    }
-
-    let mut out = Vec::with_capacity(pages.len());
-    for (idx, page_no) in pages.iter().enumerate() {
         let data = cache
             .get(page_no)
             .ok_or_else(|| AppError::Internal(format!("第 {page_no} 页不存在")))?;
@@ -1113,7 +1145,8 @@ pub fn build_page_blocks(
             unit: "pt",
             blocks,
         });
-        let _ = idx;
+        // Slide the window: drop pages no remaining request can need.
+        cache.retain(|&k, _| k >= suffix_min[idx + 1] - 1);
     }
     Ok(out)
 }
@@ -1204,17 +1237,42 @@ fn ocr_page_lines(
 // Text utilities
 // =============================================================================
 
-/// Ligature normalization + whitespace collapse.
+/// Ligature normalization + whitespace collapse in ONE pass: the old chain
+/// allocated a fresh String per replace (7x) plus a Vec for the whitespace
+/// join -- per paragraph, thousands of paragraphs per book.
 fn normalize_text(s: &str) -> String {
-    let s = s
-        .replace('\u{FB00}', "ff")
-        .replace('\u{FB01}', "fi")
-        .replace('\u{FB02}', "fl")
-        .replace('\u{FB03}', "ffi")
-        .replace('\u{FB04}', "ffl")
-        .replace(['\u{FB05}', '\u{FB06}'], "st")
-        .replace('\u{00AD}', "");
-    normalize_ws(&s)
+    let mut out = String::with_capacity(s.len());
+    let mut pending_ws = false;
+    for c in s.chars() {
+        let piece: &str = match c {
+            '\u{FB00}' => "ff",
+            '\u{FB01}' => "fi",
+            '\u{FB02}' => "fl",
+            '\u{FB03}' => "ffi",
+            '\u{FB04}' => "ffl",
+            '\u{FB05}' | '\u{FB06}' => "st",
+            '\u{00AD}' => continue, // soft hyphen: dropped
+            _ if c.is_whitespace() => {
+                pending_ws = true;
+                continue;
+            }
+            _ => {
+                if pending_ws && !out.is_empty() {
+                    out.push(' ');
+                }
+                pending_ws = false;
+                out.push(c);
+                continue;
+            }
+        };
+        // Ligature expansions are non-whitespace ASCII.
+        if pending_ws && !out.is_empty() {
+            out.push(' ');
+        }
+        pending_ws = false;
+        out.push_str(piece);
+    }
+    out
 }
 
 fn normalize_ws(s: &str) -> String {

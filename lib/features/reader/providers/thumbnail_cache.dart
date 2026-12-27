@@ -76,6 +76,15 @@ class ThumbnailCache extends Notifier<Map<int, ui.Image>> {
       return null;
     }
   }
+
+  /// Drop every cached thumbnail (reader exit / system memory pressure).
+  /// References are dropped without dispose -- a rail widget may still paint
+  /// its image this frame; the engine reclaims the pixels once the last
+  /// reference goes (same semantics as the page bitmap cache).
+  void clear() {
+    _inflight.clear();
+    state = {};
+  }
 }
 
 /// Decoded thumbnails of the open book (auto-clears on book switch).

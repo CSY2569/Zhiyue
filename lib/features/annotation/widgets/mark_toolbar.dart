@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/widgets/toolbar_icon_button.dart';
 import 'package:rbwa/features/annotation/providers/image_mark_provider.dart';
 import 'package:rbwa/features/annotation/widgets/highlight_layer.dart'
@@ -215,9 +216,12 @@ class _ColorDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final spec = theme.extension<SkinSpec>();
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(
+        spec?.radiusMedium ?? 13,
+      ),
       child: Container(
         width: 14,
         height: 14,
@@ -226,7 +230,9 @@ class _ColorDot extends StatelessWidget {
           color: parseHexColor(color) ?? const Color(0xFFE53935),
           shape: BoxShape.circle,
           border: Border.all(
-            color: selected ? theme.colorScheme.primary : Colors.grey,
+            color: selected
+                ? theme.colorScheme.primary
+                : theme.colorScheme.outline,
             width: selected ? 2 : 1,
           ),
         ),

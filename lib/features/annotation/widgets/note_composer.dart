@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
+import 'package:rbwa/core/widgets/app_overlay.dart';
 import 'package:rbwa/features/annotation/models/selection.dart'
     show SelectionSource;
 import 'package:rbwa/features/annotation/providers/annotation_provider.dart';
@@ -67,45 +69,71 @@ class _NoteComposerState extends ConsumerState<NoteComposer> {
     if (pos == null || sel == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final screen = MediaQuery.sizeOf(context);
+    final spec = theme.extension<SkinSpec>();
+    final shadow = spec?.panelShadow ?? const [];
     // Touch: dock at the bottom so the on-screen keyboard pushes the composer
     // up instead of hiding it (the floating position is clipped by the
     // viewport once the keyboard opens).
     final mobile = PlatformHost.current.compactUi(screen.width);
 
     if (mobile) {
+      final radius = BorderRadius.circular(
+        spec?.panelRadius ?? 18,
+      );
       return Positioned(
         left: 8,
         right: 8,
         bottom: 8,
-        child: Material(
-          elevation: 8,
-          borderRadius: BorderRadius.circular(12),
-          color: theme.colorScheme.surfaceContainerHigh,
-          child: Padding(
-            padding: EdgeInsets.only(
-              left: 12,
-              right: 12,
-              top: 12,
-              bottom: 12 + MediaQuery.viewInsetsOf(context).bottom,
+        child: Container(
+          key: const Key('note-composer-surface'),
+          decoration: BoxDecoration(
+            color: appOverlayColor(context),
+            borderRadius: radius,
+            border: Border.all(color: appOverlayBorder(context)),
+            boxShadow: shadow,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            clipBehavior: Clip.antiAlias,
+            borderRadius: radius,
+            child: Padding(
+              padding: EdgeInsets.only(
+                left: 12,
+                right: 12,
+                top: 12,
+                bottom: 12 + MediaQuery.viewInsetsOf(context).bottom,
+              ),
+              child: _body(theme, sel),
             ),
-            child: _body(theme, sel),
           ),
         ),
       );
     }
 
+    final radius = BorderRadius.circular(
+      spec?.radiusMedium ?? 13,
+    );
     return Positioned(
       left: pos.dx,
       top: pos.dy,
-      child: Material(
-        elevation: 4,
-        borderRadius: BorderRadius.circular(8),
-        color: theme.colorScheme.surfaceContainerHigh,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 340, maxHeight: 260),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: _body(theme, sel),
+      child: Container(
+        key: const Key('note-composer-surface'),
+        decoration: BoxDecoration(
+          color: appOverlayColor(context),
+          borderRadius: radius,
+          border: Border.all(color: appOverlayBorder(context)),
+          boxShadow: shadow,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          clipBehavior: Clip.antiAlias,
+          borderRadius: radius,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 340, maxHeight: 260),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: _body(theme, sel),
+            ),
           ),
         ),
       ),

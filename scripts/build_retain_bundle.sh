@@ -119,11 +119,24 @@ OUT="$DIST/ZhiYue-${VERSION}-retainpdf-x86_64.AppImage"
 # A running instance keeps the old file open (ETXTBSY): appimagetool then
 # fails silently -- unlink first (the running process keeps its inode).
 rm -f "$OUT"
-"$APPIMAGE_TOOL" --runtime-file "$RUNTIME_FILE" "$APPDIR" "$OUT" >/dev/null 2>&1 || true
+# --appimage-extract-and-run: sandboxed builds have no /dev/fuse, so the tool
+# cannot FUSE-mount itself; extract to a temp dir and run instead.
+"$APPIMAGE_TOOL" --appimage-extract-and-run --runtime-file "$RUNTIME_FILE" \
+  "$APPDIR" "$OUT" >/dev/null 2>&1 || true
 if [ ! -f "$OUT" ]; then
   echo "appimagetool failed; rerunning with output for diagnosis" >&2
-  "$APPIMAGE_TOOL" --runtime-file "$RUNTIME_FILE" "$APPDIR" "$OUT"
+  "$APPIMAGE_TOOL" --appimage-extract-and-run --runtime-file "$RUNTIME_FILE" \
+    "$APPDIR" "$OUT"
   exit 1
 fi
 echo
 echo "==> Done: $OUT ($(du -h "$OUT" | cut -f1))"
+
+# Point the desktop / rofi launcher at this build (stable link name, so a
+# version bump never needs a desktop-file edit). Non-fatal: a sandboxed build
+# may not be able to write to $HOME -- run scripts/update_launcher.sh on the
+# host in that case, or set ZHIYUE_SKIP_LAUNCHER=1 to opt out.
+if [ "${ZHIYUE_SKIP_LAUNCHER:-}" != "1" ]; then
+  bash "$SCRIPT_DIR/update_launcher.sh" "$OUT" \
+    || echo "!! launcher link not updated -- run: bash scripts/update_launcher.sh \"$OUT\"" >&2
+fi

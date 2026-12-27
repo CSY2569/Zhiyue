@@ -51,6 +51,6 @@ void main() {
     expect(titles.toSet().length, titles.length,
         reason: 'duplicate top-level entries: $titles');
 
-    await rust.closeBook();
+    await rust.closeBook(storedPath: '/tmp/outline.pdf');
   }, timeout: const Timeout(Duration(seconds: 30)));
 }

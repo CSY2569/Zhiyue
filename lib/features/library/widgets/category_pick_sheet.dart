@@ -12,27 +12,27 @@ import 'package:rbwa/src/rust/models/book.dart';
 /// null means cancelled -- mirroring [showCategoryAssignDialog] so callers
 /// can share the result handling.
 Future<(int?, bool)?> showCategoryPickSheet(BuildContext context) {
-  return showModalBottomSheet<(int?, bool)>(
-    context: context,
-    backgroundColor: Colors.transparent,
-    elevation: 0,
-    isScrollControlled: true,
-    barrierColor: Colors.black.withValues(alpha: 0.42),
-    builder: (ctx) => const _CategoryPickSheet(),
+  return showAppSheet<(int?, bool)>(
+    context,
+    title: '移动到文件夹',
+    subtitle: '选择后立即应用',
+    showClose: true,
+    children: const [_CategoryPickItems()],
   );
 }
 
-class _CategoryPickSheet extends ConsumerWidget {
-  const _CategoryPickSheet();
+/// Watches the category list so the items update if folders load while the
+/// sheet is open.
+class _CategoryPickItems extends ConsumerWidget {
+  const _CategoryPickItems();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cats = ref.watch(categoriesProvider).valueOrNull ?? const <Category>[];
 
-    return AppSheet(
-      title: '移动到文件夹',
-      subtitle: '选择后立即应用',
-      showClose: true,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppSheetItem(
           icon: LucideIcons.folderX,

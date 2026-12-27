@@ -81,7 +81,7 @@ async fn import_open_render_and_extract_round_trip() {
     assert!(imported.error.is_none(), "import failed: {:?}", imported.error);
     let stored = imported.book.expect("import returns the book").stored_path;
 
-    let opened = open_book(stored).await;
+    let opened = open_book(stored.clone()).await;
     assert!(opened.error.is_none(), "open failed: {:?}", opened.error);
     assert_eq!(opened.page_count, 1, "fixture has exactly one page");
 
@@ -114,18 +114,60 @@ async fn import_open_render_and_extract_round_trip() {
         thumb.width as usize * thumb.height as usize * 4,
         "RGBA buffer must match the reported dimensions"
     );
+    // The thumbnail carries the true page size, not its own pixel size.
+    assert!(
+        (thumb.page_width - 595.0).abs() < 1.0,
+        "{}",
+        thumb.page_width
+    );
+    assert!(
+        (thumb.page_height - 842.0).abs() < 1.0,
+        "{}",
+        thumb.page_height
+    );
 
     let page = render_page(1, 0, 1.0, 1.0).await;
     assert!(page.error.is_none(), "render failed: {:?}", page.error);
     assert!(page.width > 0 && page.height > 0);
     assert_eq!(page.rgba.len(), page.width as usize * page.height as usize * 4);
+    assert!((page.page_width - 595.0).abs() < 1.0, "{}", page.page_width);
+    assert!(
+        (page.page_height - 842.0).abs() < 1.0,
+        "{}",
+        page.page_height
+    );
+
+    // A clamped request returns a smaller bitmap but the same true page size;
+    // the cap may only reduce sharpness, never page geometry.
+    let clamped = render_page(1, 0, 4.0, 3.0).await;
+    assert!(
+        clamped.error.is_none(),
+        "clamped render failed: {:?}",
+        clamped.error
+    );
+    assert!(clamped.width > 0 && clamped.height > 0);
+    assert!(
+        clamped.width < (595.0 * 4.0 * 3.0) as u32,
+        "expected the 40MP cap to clamp the bitmap: {}",
+        clamped.width
+    );
+    assert!(
+        (clamped.page_width - 595.0).abs() < 1.0,
+        "{}",
+        clamped.page_width
+    );
+    assert!(
+        (clamped.page_height - 842.0).abs() < 1.0,
+        "{}",
+        clamped.page_height
+    );
 
     // Outline: a synthetic PDF has none -- empty, not an error. ----------------
     let outline = get_outline(1).await;
     assert!(outline.error.is_none(), "outline failed: {:?}", outline.error);
     assert!(outline.entries.is_empty());
 
-    close_book().await;
+    close_book(stored);
 
     // Formatting the temp dir away keeps /tmp clean across runs.
     let _ = std::fs::remove_dir_all(&tmp);
@@ -153,7 +195,7 @@ async fn pdfium_commands_do_not_starve_the_async_worker() {
     std::fs::write(&pdf, minimal_pdf("rbwa heartbeat fixture")).expect("write fixture");
     let imported = import_book(pdf.to_string_lossy().into_owned()).await;
     let stored = imported.book.expect("import returns the book").stored_path;
-    let opened = open_book(stored).await;
+    let opened = open_book(stored.clone()).await;
     assert!(opened.error.is_none(), "open failed: {:?}", opened.error);
 
     let ticks = Arc::new(AtomicU32::new(0));
@@ -191,7 +233,7 @@ async fn pdfium_commands_do_not_starve_the_async_worker() {
     let render_ticks = ticks.load(Ordering::Relaxed) - start;
 
     heartbeat.abort();
-    close_book().await;
+    close_book(stored);
     let _ = std::fs::remove_dir_all(&tmp);
 
     assert!(

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:rbwa/data/repositories/reader_repository.dart';
+import 'package:rbwa/features/reader/providers/display_calibration.dart';
+import 'helpers/display_calibration.dart';
 import 'helpers/widget_harness.dart';
 import 'package:rbwa/features/reader/widgets/pdf_page_scroll.dart';
 import 'package:rbwa/src/rust/api.dart' as rust;
@@ -16,6 +19,30 @@ import 'package:rbwa/features/annotation/providers/selection_provider.dart';
 /// Fake repository: renders a real-proportioned A4 RGBA page (400x565)
 /// without touching Rust.
 class _FakeRepo extends ReaderRepository {
+  _FakeRepo({
+    this.bitmapWidth,
+    this.bitmapHeight,
+    this.pageWidth = 400,
+    this.pageHeight = 565,
+  });
+
+  /// Fixed rendered bitmap pixels (a clamped bitmap). When omitted, the
+  /// bitmap follows the requested zoom and DPR like the Rust renderer.
+  final int? bitmapWidth;
+  final int? bitmapHeight;
+  final int pageWidth;
+  final int pageHeight;
+
+  /// The zoom factors requested from the Rust renderer, in call order.
+  final List<double> renderedZooms = [];
+
+  final Map<int, Completer<void>> _gates = {};
+
+  /// Hold [page]'s render (0-indexed) until [releasePage] is called.
+  void blockPage(int page) => _gates[page] = Completer<void>();
+
+  void releasePage(int page) => _gates.remove(page)?.complete();
+
   @override
   Future<rust.PageRenderResult> renderPage(
     int bookId,
@@ -23,10 +50,18 @@ class _FakeRepo extends ReaderRepository {
     double zoom,
     double dpiScale,
   ) async {
-    const w = 400, h = 565;
+    renderedZooms.add(zoom);
+    final gate = _gates[page];
+    if (gate != null) await gate.future;
+    final w = bitmapWidth ??
+        (pageWidth * zoom * dpiScale).round().clamp(1, 1 << 20);
+    final h = bitmapHeight ??
+        (pageHeight * zoom * dpiScale).round().clamp(1, 1 << 20);
     return rust.PageRenderResult(
       width: w,
       height: h,
+      pageWidth: pageWidth.toDouble(),
+      pageHeight: pageHeight.toDouble(),
       rgba: Uint8List(w * h * 4),
       error: null,
     );
@@ -51,7 +86,13 @@ class _FakeRepo extends ReaderRepository {
 
 /// PdfPageScroll in a [width]x600 box. A narrow width + high zoom makes the
 /// page wider than the viewport (regression: overflow / zebra stripes).
-Widget _app(ViewMode mode, {double zoom = 1.2, double width = 800}) =>
+Widget _app(
+  ViewMode mode, {
+  double zoom = 1.2,
+  double k = 1.0,
+  double width = 800,
+  _FakeRepo? repo,
+}) =>
     ProviderScope(
       overrides: [
         seededViewer(ViewerState(
@@ -61,7 +102,8 @@ Widget _app(ViewMode mode, {double zoom = 1.2, double width = 800}) =>
           loading: false,
           mode: mode,
         )),
-        readerRepositoryProvider.overrideWithValue(_FakeRepo()),
+        readerRepositoryProvider.overrideWithValue(repo ?? _FakeRepo()),
+        seededDisplayCalibration(k: k),
       ],
       child: MaterialApp(
         home: Scaffold(
@@ -208,6 +250,157 @@ void main() {
     });
   });
 
+  testWidgets('page renders at the calibrated display scale (K = 2)',
+      (tester) async {
+    final repo = _FakeRepo();
+    await tester.runAsync(() async {
+      // Physical 100% (user zoom 1.0) on a monitor whose K is 2.0 must render
+      // at internal scale 2.0 -- the page is physically twice as large.
+      await tester.pumpWidget(
+          _app(ViewMode.single, zoom: 1.0, k: 2.0, repo: repo));
+      await tester.pump();
+      await Future.delayed(const Duration(milliseconds: 300));
+      await tester.pump();
+      expect(repo.renderedZooms, isNotEmpty,
+          reason: 'the page bitmap must be requested');
+      expect(repo.renderedZooms.first, 2.0,
+          reason: 'render zoom must include the monitor calibration K');
+      expect(repo.renderedZooms, isNot(contains(1.0)),
+          reason: 'user zoom alone must not drive page rendering');
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('unclamped bitmap keeps the true page geometry', (tester) async {
+    final repo = _FakeRepo();
+    await tester.runAsync(() async {
+      await tester.pumpWidget(_appMid(ViewMode.single, repo: repo));
+      await tester.pump();
+      await Future.delayed(const Duration(milliseconds: 300));
+      await tester.pump();
+      for (var i = 0; i < 10; i++) {
+        await tester.pump();
+        await Future.delayed(const Duration(milliseconds: 50));
+      }
+      final container = ProviderScope.containerOf(
+          tester.element(find.byType(PdfPageScroll)));
+      expect(container.read(pageHeightProvider), closeTo(565, 1e-6));
+      expect(container.read(pageWidthProvider), closeTo(400, 1e-6));
+      expect(container.read(viewerProvider).currentPage, 10);
+      final scrollable =
+          tester.state<ScrollableState>(find.byType(Scrollable).first);
+      expect(scrollable.position.pixels, closeTo(9 * (565 + kPageGap), 1.0));
+      final pageSize = tester.getSize(find.byType(RawImage).first);
+      expect(pageSize.width, closeTo(400, 1.0));
+      expect(pageSize.height, closeTo(565, 1.0));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('clamped bitmap keeps the true page geometry and scroll stride',
+      (tester) async {
+    // The Rust 40MP cap can return a bitmap much smaller than requested. The
+    // page must still display, place, and scroll at its true point size.
+    final repo = _FakeRepo(
+      bitmapWidth: 100,
+      bitmapHeight: 141,
+      pageWidth: 400,
+      pageHeight: 565,
+    );
+    await tester.runAsync(() async {
+      await tester.pumpWidget(_appMid(ViewMode.single, repo: repo));
+      await tester.pump();
+      await Future.delayed(const Duration(milliseconds: 300));
+      await tester.pump();
+      for (var i = 0; i < 10; i++) {
+        await tester.pump();
+        await Future.delayed(const Duration(milliseconds: 50));
+      }
+      final container = ProviderScope.containerOf(
+          tester.element(find.byType(PdfPageScroll)));
+      expect(container.read(pageHeightProvider), closeTo(565, 1e-6),
+          reason: 'reported physical height must come from the true page size');
+      expect(container.read(pageWidthProvider), closeTo(400, 1e-6),
+          reason: 'reported physical width must come from the true page size');
+      expect(container.read(viewerProvider).currentPage, 10,
+          reason: 'alignment must use the true page height stride');
+      final scrollable =
+          tester.state<ScrollableState>(find.byType(Scrollable).first);
+      expect(scrollable.position.pixels, closeTo(9 * (565 + kPageGap), 1.0),
+          reason: 'stride must not shrink with the clamped bitmap');
+      final pageSize = tester.getSize(find.byType(RawImage).first);
+      expect(pageSize.width, closeTo(400, 1.0),
+          reason: 'display width must be true width × display scale');
+      expect(pageSize.height, closeTo(565, 1.0),
+          reason: 'display height must be true height × display scale');
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('placeholder uses the true page size when a bitmap is clamped',
+      (tester) async {
+    final repo = _FakeRepo(
+      bitmapWidth: 100,
+      bitmapHeight: 141,
+      pageWidth: 400,
+      pageHeight: 565,
+    );
+    repo.blockPage(1);
+    addTearDown(() => repo.releasePage(1));
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+          _app(ViewMode.doubleScroll, zoom: 1.0, repo: repo));
+      await tester.pump();
+      await Future.delayed(const Duration(milliseconds: 300));
+      await tester.pump();
+      for (var i = 0; i < 10; i++) {
+        await tester.pump();
+        await Future.delayed(const Duration(milliseconds: 50));
+      }
+      final placeholders = find.byKey(const Key('page-placeholder'));
+      expect(placeholders, findsWidgets);
+      final size = tester.getSize(placeholders.first);
+      expect(size.width, closeTo(400, 1.0),
+          reason: 'placeholder width must be the true page width');
+      expect(size.height, closeTo(565, 1.0),
+          reason: 'placeholder height must be the true page height');
+      expect(tester.takeException(), isNull);
+      repo.releasePage(1);
+      await tester.pump();
+    });
+  });
+
+  testWidgets('changing the display calibration keeps the current page',
+      (tester) async {
+    final repo = _FakeRepo();
+    await tester.runAsync(() async {
+      await tester.pumpWidget(_appMid(ViewMode.single, k: 1.0, repo: repo));
+      await tester.pump();
+      await Future.delayed(const Duration(milliseconds: 300));
+      await tester.pump();
+      final container = ProviderScope.containerOf(
+          tester.element(find.byType(PdfPageScroll)));
+      expect(container.read(viewerProvider).currentPage, 10,
+          reason: 'must land on the seeded page before the calibration change');
+
+      // The monitor calibration changes under the app (monitor switch or the
+      // settings slider): the display scale doubles.
+      final saved = await container
+          .read(displayCalibrationProvider.notifier)
+          .saveManualMultiplier(2.0);
+      expect(saved, isTrue);
+      for (var i = 0; i < 15; i++) {
+        await tester.pump();
+        await Future.delayed(const Duration(milliseconds: 100));
+      }
+      expect(container.read(viewerProvider).currentPage, 10,
+          reason: 'a calibration change must preserve the reading position');
+      expect(repo.renderedZooms, contains(2.0),
+          reason: 'the changed display scale must re-render the pages');
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   testWidgets('double-scroll mode: the right page supports selection',
       (tester) async {
     await tester.runAsync(() async {
@@ -279,7 +472,8 @@ void main() {
 }
 
 /// A 20-page book opened on page 10 in [mode], for the mode-switch tests.
-Widget _appMid(ViewMode mode) => ProviderScope(
+Widget _appMid(ViewMode mode, {double k = 1.0, _FakeRepo? repo}) =>
+    ProviderScope(
       overrides: [
         seededViewer(ViewerState(
           book: testBook(pageCount: 20),
@@ -289,7 +483,8 @@ Widget _appMid(ViewMode mode) => ProviderScope(
           loading: false,
           mode: mode,
         )),
-        readerRepositoryProvider.overrideWithValue(_FakeRepo()),
+        readerRepositoryProvider.overrideWithValue(repo ?? _FakeRepo()),
+        seededDisplayCalibration(k: k),
       ],
       child: MaterialApp(
         home: Scaffold(

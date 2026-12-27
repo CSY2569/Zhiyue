@@ -33,6 +33,16 @@ class AiNotifier extends Notifier<AiState> {
   /// Serializes database writes so message order is preserved.
   Future<void> _dbQueue = Future.value();
 
+  /// Thread ids whose messages are resident, least-recently-used first (M3):
+  /// at most [_maxResidentThreads] windows keep their messages in memory.
+  final List<int> _messagesLru = [];
+  static const int _maxResidentThreads = 3;
+
+  /// In-flight lazy message loads keyed by thread id, so an open and a send
+  /// racing on the same window share one round-trip (a send can never append
+  /// before the load lands, and a late load can never overwrite the append).
+  final Map<int, Future<void>> _loadingMessages = {};
+
   AiRepository get _repo => ref.read(aiRepositoryProvider);
 
   @override
@@ -44,8 +54,10 @@ class AiNotifier extends Notifier<AiState> {
     return const AiState();
   }
 
-  /// Load persisted windows + messages into memory (6.5.4), then release
-  /// operations. Failure degrades to a clean in-memory session.
+  /// Load persisted window METADATA into memory (6.5.4), then release
+  /// operations. Messages stay on disk until a window is opened or sent to
+  /// (M3 lazy history): startup cost no longer grows with total history.
+  /// Failure degrades to a clean in-memory session.
   Future<void> _loadHistory() async {
     var loaded = <AiThreadState>[];
     var maxId = 0;
@@ -53,35 +65,16 @@ class AiNotifier extends Notifier<AiState> {
       final dbThreads = await _repo.listAiThreads();
       for (final t in dbThreads) {
         maxId = max(maxId, t.id);
-      }
-      // One `listAiMessages` round-trip per window used to run strictly one
-      // after another, so startup latency grew linearly with history. The
-      // queries are independent; issue them together and keep the window
-      // order for the result.
-      final messagesByThread = await Future.wait([
-        for (final t in dbThreads) _repo.listAiMessages(t.id),
-      ]);
-      for (var i = 0; i < dbThreads.length; i++) {
-        final t = dbThreads[i];
-        final ts = AiThreadState(
-          id: t.id,
-          dbId: t.id,
-          action: t.actionType,
-          title: t.title,
-          bookId: t.bookId,
-        );
-        ts.messages.addAll(
-          messagesByThread[i].map(
-            (m) => AiChatMessage(
-              role: m.role,
-              content: m.content,
-              imagePath: m.imagePath,
-              actionType: m.actionType,
-              createdAt: m.createdAt,
-            ),
+        loaded.add(
+          AiThreadState(
+            id: t.id,
+            dbId: t.id,
+            action: t.actionType,
+            title: t.title,
+            bookId: t.bookId,
+            messagesLoaded: false,
           ),
         );
-        loaded.add(ts);
       }
       _nextThreadId = max(_nextThreadId, maxId + 1);
     } catch (_) {
@@ -97,6 +90,82 @@ class AiNotifier extends Notifier<AiState> {
     } catch (_) {
       // Provider disposed; the DB is untouched and will reload next time.
     }
+  }
+
+  /// Mark [threadId]'s messages as most recently used (M3 LRU).
+  void _touchMessagesLru(int threadId) {
+    _messagesLru.remove(threadId);
+    _messagesLru.add(threadId);
+  }
+
+  /// Evict the least-recently-used windows beyond the residency budget:
+  /// their messages are cleared and the load flag reset, so the next open
+  /// fetches them again. The active and streaming windows are never evicted
+  /// (their messages are on display / being written).
+  void _evictMessages() {
+    var resident = state.threads.where((t) => t.messagesLoaded).length;
+    for (final id in List.of(_messagesLru)) {
+      if (resident <= _maxResidentThreads) break;
+      if (id == state.activeThreadId || id == state.streamingThreadId) continue;
+      final t = state.threadOf(id);
+      if (t == null || !t.messagesLoaded) {
+        _messagesLru.remove(id);
+        continue;
+      }
+      t.messages = [];
+      t.messagesLoaded = false;
+      _messagesLru.remove(id);
+      resident--;
+    }
+  }
+
+  /// Make [thread]'s messages resident (M3 lazy history): a no-op for live
+  /// or already-loaded windows, otherwise one [AiRepository.listAiMessages]
+  /// round-trip shared by concurrent callers. Every open/send path awaits
+  /// this before touching the messages, so history replay stays complete.
+  Future<void> _ensureMessagesLoaded(AiThreadState thread) async {
+    _touchMessagesLru(thread.id);
+    if (thread.messagesLoaded || thread.dbId == null) {
+      _evictMessages();
+      return;
+    }
+    final pending = _loadingMessages[thread.id];
+    if (pending != null) return pending;
+    final load = _fetchMessages(thread);
+    _loadingMessages[thread.id] = load;
+    return load;
+  }
+
+  Future<void> _fetchMessages(AiThreadState thread) async {
+    try {
+      final rows = await _repo.listAiMessages(thread.dbId!);
+      thread.messages = [
+        for (final m in rows)
+          AiChatMessage(
+            role: m.role,
+            content: m.content,
+            imagePath: m.imagePath,
+            actionType: m.actionType,
+            createdAt: m.createdAt,
+          ),
+      ];
+      thread.messagesLoaded = true;
+      _evictMessages();
+      // One notification covers the load and any eviction it triggered.
+      state = state.copyWith(threads: [...state.threads]);
+    } catch (_) {
+      // DB read failed (or the provider was disposed mid-load): stay
+      // unloaded; the next open retries.
+    } finally {
+      _loadingMessages.remove(thread.id);
+    }
+  }
+
+  /// Load a window's messages without changing the selection: the 「AI 对话」
+  /// page displays a window independently of the reader's active thread.
+  void loadThreadMessages(int threadId) {
+    final thread = state.threadOf(threadId);
+    if (thread != null) _ensureMessagesLoaded(thread);
   }
 
   /// Enqueue a database write; failures are swallowed (the DB is a shadow of
@@ -153,6 +222,7 @@ class AiNotifier extends Notifier<AiState> {
     String firstText, {
     Uint8List? imagePng,
     AiActionType? action,
+    AiChatMessage? imageMessage,
   }) {
     _enqueue(() async {
       final res = await _repo.createAiThread(
@@ -162,13 +232,16 @@ class AiNotifier extends Notifier<AiState> {
       );
       if (res.id <= 0) return;
       window.dbId = res.id;
-      await _repo.appendAiMessage(
+      final ok = await _repo.appendAiMessage(
         threadId: res.id,
         role: AiRole.user,
         content: firstText,
         imagePng: imagePng,
         actionType: action ?? window.action,
       );
+      if (ok == 1 && imagePng != null && imageMessage != null) {
+        await _releaseVisionPng(window, imageMessage);
+      }
     });
   }
 
@@ -182,19 +255,58 @@ class AiNotifier extends Notifier<AiState> {
     String content, {
     Uint8List? imagePng,
     AiActionType? action,
+    AiChatMessage? imageMessage,
   }) {
     if (content.trim().isEmpty) return;
     _enqueue(() async {
       final dbId = window.dbId;
       if (dbId == null) return;
-      await _repo.appendAiMessage(
+      final ok = await _repo.appendAiMessage(
         threadId: dbId,
         role: role,
         content: content,
         imagePng: imagePng,
         actionType: action ?? window.action,
       );
+      if (ok == 1 && imagePng != null && imageMessage != null) {
+        await _releaseVisionPng(window, imageMessage);
+      }
     });
+  }
+
+  /// Drop the in-memory PNG of a just-persisted vision turn (M3): the bytes
+  /// are the largest resident object per message and the screenshot now
+  /// lives on disk. The message keeps its place in the window but swaps to
+  /// the persisted [AiChatMessage.imagePath] form for display and replay.
+  Future<void> _releaseVisionPng(
+    AiThreadState window,
+    AiChatMessage message,
+  ) async {
+    try {
+      final dbId = window.dbId;
+      if (dbId == null) return;
+      // Writes are serialized, so the append that just succeeded is the
+      // window's last row -- it carries the stored screenshot's path.
+      final rows = await _repo.listAiMessages(dbId);
+      final path = rows.isEmpty ? null : rows.last.imagePath;
+      if (path == null) return;
+      final index = window.messages.indexOf(message);
+      // Evicted or cleared meanwhile: the bytes are already gone.
+      if (index < 0) return;
+      final updated = [...window.messages];
+      updated[index] = AiChatMessage(
+        role: message.role,
+        content: message.content,
+        imagePath: path,
+        actionType: message.actionType,
+        createdAt: message.createdAt,
+      );
+      window.messages = updated;
+      state = state.copyWith(threads: [...state.threads]);
+    } catch (_) {
+      // Read failed or provider disposed: keep the bytes; the next reload
+      // of the window restores the path-only form anyway.
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -236,12 +348,17 @@ class AiNotifier extends Notifier<AiState> {
     } catch (_) {}
     final thread = state.threadOf(threadId);
     if (thread == null) return;
+    // Select the window before loading: the active window is exempt from
+    // message eviction, so a concurrent open can never evict it mid-send.
+    state = state.copyWith(activeThreadId: threadId);
+    await _ensureMessagesLoaded(thread);
     final action = thread.action == AiActionType.translate
         ? AiActionType.chat
         : thread.action;
-    thread.messages.add(
+    thread.messages = [
+      ...thread.messages,
       AiChatMessage(role: AiRole.user, content: text, actionType: action),
-    );
+    ];
     state = state.copyWith(
       activeThreadId: threadId,
       panelCleared: false,
@@ -326,16 +443,25 @@ class AiNotifier extends Notifier<AiState> {
       // Timeout: proceed without the loaded history.
     }
     final (window, isNew) = _resolveWindow(action, bookId, bookTitle);
-    window.messages.add(
-      AiChatMessage(
-        role: AiRole.user,
-        content: text,
-        imagePng: imagePng,
-        actionType: action,
-      ),
+    // Select before loading (active windows are exempt from eviction), and
+    // load the window's history first so the turn replays with full context.
+    state = state.copyWith(activeThreadId: window.id);
+    await _ensureMessagesLoaded(window);
+    final message = AiChatMessage(
+      role: AiRole.user,
+      content: text,
+      imagePng: imagePng,
+      actionType: action,
     );
+    window.messages = [...window.messages, message];
     if (isNew) {
-      _persistWindow(window, text, imagePng: imagePng, action: action);
+      _persistWindow(
+        window,
+        text,
+        imagePng: imagePng,
+        action: action,
+        imageMessage: message,
+      );
     } else {
       _persistMessage(
         window,
@@ -343,6 +469,7 @@ class AiNotifier extends Notifier<AiState> {
         text,
         imagePng: imagePng,
         action: action,
+        imageMessage: message,
       );
     }
     state = state.copyWith(
@@ -414,13 +541,14 @@ class AiNotifier extends Notifier<AiState> {
       // The assistant reply inherits the action of the user turn that
       // triggered it (so the bubble labels both halves of the exchange).
       final action = _lastUserAction(thread);
-      thread.messages.add(
+      thread.messages = [
+        ...thread.messages,
         AiChatMessage(
           role: AiRole.assistant,
           content: answer,
           actionType: action,
         ),
-      );
+      ];
       _persistMessage(thread, AiRole.assistant, answer, action: action);
     }
     state = state.copyWith(
@@ -471,13 +599,14 @@ class AiNotifier extends Notifier<AiState> {
   void _keepPartialAnswer(AiThreadState? thread, String partial) {
     if (thread != null && partial.trim().isNotEmpty) {
       final action = _lastUserAction(thread);
-      thread.messages.add(
+      thread.messages = [
+        ...thread.messages,
         AiChatMessage(
           role: AiRole.assistant,
           content: partial,
           actionType: action,
         ),
-      );
+      ];
       _persistMessage(thread, AiRole.assistant, partial, action: action);
     }
   }
@@ -534,10 +663,12 @@ class AiNotifier extends Notifier<AiState> {
 
   void togglePanel() => state = state.copyWith(aiPanelOpen: !state.aiPanelOpen);
 
-  void openThread(int threadId) => state = state.copyWith(
-        activeThreadId: threadId,
-        showingThreadList: false,
-      );
+  void openThread(int threadId) {
+    state = state.copyWith(activeThreadId: threadId, showingThreadList: false);
+    // Messages load on demand (M3); the active window is eviction-exempt.
+    final thread = state.threadOf(threadId);
+    if (thread != null) _ensureMessagesLoaded(thread);
+  }
 
   /// Clear the current view ("清空"): leaves the conversation, stops any
   /// streaming, and hides the result card -- but the in-memory windows and
@@ -564,8 +695,15 @@ class AiNotifier extends Notifier<AiState> {
   Future<void> clearWindowMessages(int threadId) async {
     final clearingStreaming = state.streamingThreadId == threadId;
     if (clearingStreaming) _session.cancel();
+    // Let an in-flight lazy load land first so it cannot resurrect the rows
+    // this clear is about to drop.
+    await _loadingMessages[threadId];
     for (final thread in state.threads) {
-      if (thread.id == threadId) thread.messages.clear();
+      // Swapping the reference (not clearing in place) notifies the
+      // select-based transcript. The load flag stays as it was: a loaded
+      // window is now legitimately empty; an unloaded one reloads to empty
+      // after the database clear below.
+      if (thread.id == threadId) thread.messages = [];
     }
     state = state.copyWith(
       threads: [...state.threads],
@@ -590,6 +728,7 @@ class AiNotifier extends Notifier<AiState> {
     // "生成中…" with the input disabled and no way to clear it.
     final deletingStreaming = state.streamingThreadId == threadId;
     if (deletingStreaming) _session.cancel();
+    _messagesLru.remove(threadId);
     state = state.copyWith(
       threads: remaining,
       clearActiveThread: state.activeThreadId == threadId,
@@ -611,6 +750,7 @@ class AiNotifier extends Notifier<AiState> {
       clearActiveThread: w == null,
       showingThreadList: false,
     );
+    if (w != null) _ensureMessagesLoaded(w);
   }
 
   /// Back to the window list (the panel header's back button).

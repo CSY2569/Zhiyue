@@ -30,12 +30,16 @@ class BookGrid extends ConsumerWidget {
     required this.onToggleFavorite,
     required this.onAssignCategory,
     required this.onDelete,
+    this.horizontalPadding = Golden.s21,
   });
 
   final void Function(Book book) onBookTap;
   final void Function(Book book) onToggleFavorite;
   final void Function(Book book) onAssignCategory;
   final void Function(Book book) onDelete;
+
+  /// Left/right shelf inset supplied by the page (24 desktop, 16 compact).
+  final double horizontalPadding;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -67,9 +71,7 @@ class BookGrid extends ConsumerWidget {
         // Pad by the WINDOW width, not the content width: a 776dp tablet
         // leaves ~570dp after the rail, which must not be mistaken for a
         // phone and given phone-tight margins.
-        // The floating panel already insets the shelf from the window edge,
-        // so the grid only pads inside its own panel.
-        const horizontalPadding = Golden.s21;
+        // The page supplies the docked shell's side inset.
         final available = constraints.maxWidth - horizontalPadding * 2;
         final grid = Golden.gridFor(available);
         final cardWidth = grid.cardWidth;

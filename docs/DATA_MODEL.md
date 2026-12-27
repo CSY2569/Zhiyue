@@ -14,8 +14,8 @@
 | 外键 | 每个连接开启 | `schema.rs:339` + `connection.rs:118-120` |
 | 同步级别 | `synchronous = NORMAL` | `schema.rs:340` |
 | 全文检索 | FTS5 external-content 虚表 `page_text_fts` | `schema.rs:218-223` |
-| 当前版本 | `SCHEMA_VERSION: u32 = 11` | `schema.rs:40` |
-| 版本表 | `schema_version`（取 `MAX(version)`） | `schema.rs:330-333`、`connection.rs:190-195` |
+| 当前版本 | `SCHEMA_VERSION: u32 = 13` | `schema.rs:46` |
+| 版本表 | `schema_version`（取 `MAX(version)`） | `schema.rs:330-333`、`connection.rs:208-213` |
 | DDL 执行点 | 每次启动 `execute_batch(SCHEMA_SQL)`，随后 `migrate()` | `connection.rs:122-126` |
 | 时间戳 | ISO-8601 TEXT（`datetime('now')` 默认值） | `schema.rs:10` |
 | 坐标 | REAL，归一化到 `[0.0, 1.0]` | `schema.rs:9` |
@@ -24,8 +24,8 @@
 
 两条结构性约定（改库时必须知道）：
 
-1. `SCHEMA_SQL` **永远是最新全量 DDL**，且带 `IF NOT EXISTS`，每次启动都会执行（`schema.rs:82-85`、`connection.rs:123`）。因此**纯新增表**在老库上会被自动建出来，迁移分支只需 `record_version`（`connection.rs:257-264`、`285-291`）。
-2. 涉及**新列的索引**不能放进 `SCHEMA_SQL`：老库上 `execute_batch(SCHEMA_SQL)` 早于 ALTER 执行，引用缺失列会直接失败。于是有 `ensure_ai_window_indexes` / `ensure_book_hash_index` 这类「迁移后再建」的函数（`schema.rs:42-80`、`connection.rs:307-318`）。
+1. `SCHEMA_SQL` **永远是最新全量 DDL**，且带 `IF NOT EXISTS`，每次启动都会执行（`schema.rs:82-85`、`connection.rs:123`）。因此**纯新增表**在老库上会被自动建出来，迁移分支只需 `record_version`（`connection.rs:275-282`、`303-309`）。
+2. 涉及**新列的索引**不能放进 `SCHEMA_SQL`：老库上 `execute_batch(SCHEMA_SQL)` 早于 ALTER 执行，引用缺失列会直接失败。于是有 `ensure_ai_window_indexes` / `ensure_book_hash_index` 这类「迁移后再建」的函数（`schema.rs:42-80`、`connection.rs:355-364`）。
 
 ---
 
@@ -84,17 +84,18 @@
 - 读写：`book::list`（`repo/book.rs:51`）、`get`（:62）、`find_by_original_path`（:72）、`find_by_content_hash`（:89）、`content_hash_of`（:104）、`set_content_hash`（:114）、`find_by_stored_path`（:124）、`insert`（:137）、`delete`（:158）、`set_favorite`（:165）、`touch_last_opened`（:178）、`set_category`（:188）、`update_page_count`（:196）、`update_cover`（:205）。
 - 删除行为：`DELETE FROM books WHERE id=?1`（`repo/book.rs:159`），子行靠 FK 级联（注释 `repo/book.rs:157`）。
 
-### 2.3 `reading_progress` — 阅读位置（`schema.rs:126-133`）
+### 2.3 `reading_progress` — 阅读位置（`schema.rs:132-140`）
 
 | 列 | 类型 | 约束 | 说明 |
 |---|---|---|---|
 | `book_id` | INTEGER | **PK**, FK → `books(id)` ON DELETE CASCADE | 一 book 一行 |
 | `page` | INTEGER | NOT NULL DEFAULT 1 | 当前页 |
-| `zoom` | REAL | NOT NULL DEFAULT 1.2 | 默认 120% |
+| `zoom` | REAL | NOT NULL DEFAULT 1.0 | 物理百分比，默认 100%（100% = 实际印刷大小） |
 | `view_mode` | TEXT | NOT NULL DEFAULT `'single'` | `single` / `double_scroll` / `double_page` |
+| `zoom_basis` | INTEGER | NOT NULL DEFAULT 2 | 缩放基准：`1` = 旧基准（PDF 点/逻辑像素），`2` = 物理百分比；旧库由 v12→v13 补列并默认 `1`，新版本所有写入显式写 `2` |
 | `updated_at` | TEXT | NOT NULL DEFAULT `datetime('now')` | 更新时间 |
 
-- 读写：`progress::get`（`repo/progress.rs:24`）、`list_last_pages`（:40）、`save`（:52，`ON CONFLICT(book_id) DO UPDATE`，:62-66）。
+- 读写：`progress::get`（`repo/progress.rs:24`，旧基准只读，阅读器不复用它直接显示）、`list_last_pages`（:40）、`save`（:57，`ON CONFLICT(book_id) DO UPDATE`，:68，总是写 `zoom_basis = 2`）、`restore_for_scale`（:90，在事务里把旧基准行按有效 K 换算一次并标记为 `2`）。
 
 ### 2.4 `annotations` — 文本层标注（`schema.rs:140-154`）
 
@@ -260,8 +261,8 @@ CREATE VIRTUAL TABLE page_text_fts USING fts5(
 | `version` | INTEGER | PK | 已应用的 `SCHEMA_VERSION` 快照 |
 | `applied_at` | TEXT | NOT NULL DEFAULT `datetime('now')` | 应用时间 |
 
-- 读取：`SELECT MAX(version) FROM schema_version`（`connection.rs:190-195`）。
-- 写入：每次成功迁移后 `INSERT INTO schema_version (version) VALUES (SCHEMA_VERSION)`（`connection.rs:182-188`、`:200` 等）。
+- 读取：`SELECT MAX(version) FROM schema_version`（`connection.rs:208-213`）。
+- 写入：每次成功迁移后 `INSERT INTO schema_version (version) VALUES (SCHEMA_VERSION)`（`connection.rs:200-206`）。
 - 该表**只追加**，不去重（同一版本可能有多行，`MAX` 才是权威值）。
 
 ---
@@ -340,9 +341,9 @@ ai_threads.id  ←── ai_messages.thread_id         (ON DELETE CASCADE)
 
 | 索引 | 定义 | 位置 | 何时建 | 为什么不能放进 SCHEMA_SQL |
 |---|---|---|---|---|
-| `idx_ai_threads_book` | `ai_threads(book_id)` | `schema.rs:76` | 每次启动 `ensure_ai_window_indexes`（`connection.rs:309`） | 老库上 `book_id` 列由 ALTER 才出现 |
+| `idx_ai_threads_book` | `ai_threads(book_id)` | `schema.rs:76` | 每次启动 `ensure_ai_window_indexes`（`connection.rs:355`） | 老库上 `book_id` 列由 ALTER 才出现 |
 | `uq_ai_threads_book` | UNIQUE `ai_threads(book_id) WHERE book_id IS NOT NULL` | `schema.rs:77-78` | 同上 | 同上；部分索引让「无书窗口」不受限 |
-| `idx_books_content_hash` | `books(content_hash)` | `schema.rs:57` | 启动时且列已存在（`connection.rs:316-318`） | `content_hash` 是 v11 新列 |
+| `idx_books_content_hash` | `books(content_hash)` | `schema.rs:57` | 启动时且列已存在（`connection.rs:362-364`） | `content_hash` 是 v11 新列 |
 | `uq_books_content_hash` | UNIQUE `books(content_hash) WHERE content_hash IS NOT NULL AND content_hash != ''` | `schema.rs:69-70` | **去重清理之后**（`api.rs:118-121`） | 先跑 `backfill_content_hashes` + `dedupe_books_by_content_hash`（`api.rs:106-117`）才能建唯一索引 |
 
 ### 4.4 触发器（FTS5 同步）
@@ -358,43 +359,48 @@ ai_threads.id  ←── ai_messages.thread_id         (ON DELETE CASCADE)
 1. **插入/更新**：`search::index_page` 的 UPSERT 会改写 `raw_text`（`repo/search.rs:42-45`），因此 `au` 触发器被触发——索引永不过期。
 2. **删书级联清 FTS**：`DELETE FROM books` → FK 级联删 `page_text_index` 行 → 每行触发 `ad` → FTS 同步清理（`schema.rs:201-202` 注释明确说明）。**前提是 `PRAGMA foreign_keys = ON`**（每连接设置，`schema.rs:339`、`connection.rs:118-120`）；SQLite 命令行里默认关闭，手工改库时必须先 `PRAGMA foreign_keys=ON;`，否则会留下孤儿行与脏 FTS。
 3. **FTS 表本身不可直接 INSERT/DELETE**：external-content 模式下直接写会破坏索引一致性，必须走主表。
-4. 迁移 v4→5 会把这三个触发器**再建一遍**（`connection.rs:234-247`），故 `schema.rs` 与 `connection.rs` 两处触发器文本必须保持一致（改一处必须改另一处）。
+4. 迁移 v4→5 会把这三个触发器**再建一遍**（`connection.rs:252-265`），故 `schema.rs` 与 `connection.rs` 两处触发器文本必须保持一致（改一处必须改另一处）。
 5. 没有任何触发器挂在 `books` / `settings` 上。
 
 ---
 
-## 5. 迁移链 v1 → v11
+## 5. 迁移链 v1 → v13
 
-入口：`migrate` 把整条链包在**一个事务**里（`connection.rs:173-178`）；分支选择器在 `migrate_body`（`connection.rs:197-305`）。
+入口：`migrate` 把整条链包在**一个事务**里（`connection.rs:191-196`）；分支选择器在 `migrate_body`（`connection.rs:198-366`）。
 
 | 步 | 做什么 | 幂等保护 | 位置 |
 |---|---|---|---|
-| 无版本行 | 视为全新库：`SCHEMA_SQL` 已建好一切，只写版本行 | — | `connection.rs:198-201` |
-| v1→2 | `annotations` 加 `text` 列（选中文本，供侧栏与 Markdown 导出） | `has_column` | `:205-211` |
-| v2→3 | `ai_threads` 加 `book_id`；**清空** `ai_messages` / `ai_threads`（测试期数据，业主授权） | `has_column` | `:212-219` |
-| v3→4 | `ai_messages` 加 `image_path`（区域识图截图留存） | `has_column` | `:220-226` |
-| v4→5 | `page_text_index` 加 `original_text` + 建 3 个 FTS 触发器 | `has_column` + `IF NOT EXISTS` | `:227-249` |
-| v5→6 | `ai_messages` 加 `action_type` | `has_column` | `:250-256` |
-| v6→7 | 仅记录版本：v7 只新增表，`SCHEMA_SQL` 已在旧库上建好 | — | `:257-264` |
-| v7→8 | `DROP TABLE IF EXISTS page_translation_cache`（内置翻译管线退役）；`translation_glossary` 保留 | `IF EXISTS` | `:265-272` |
-| v8→9 | `annotations` 加 `source TEXT NOT NULL DEFAULT 'original'` | `has_column` | `:273-284` |
-| v9→10 | 仅记录版本：只新增 `page_text_translation` 表 | — | `:285-291` |
-| v10→11 | `books` 加 `content_hash TEXT` | **无 `has_column` 保护**（见下方告警） | `:292-297` |
-| 版本不匹配 | 只 `warn!`，不迁移 | — | `:298-304` |
+| 无版本行 | 视为全新库：`SCHEMA_SQL` 已建好一切，只写版本行 | — | `connection.rs:216-219` |
+| v1→2 | `annotations` 加 `text` 列（选中文本，供侧栏与 Markdown 导出） | `has_column` | `:223-229` |
+| v2→3 | `ai_threads` 加 `book_id`；**清空** `ai_messages` / `ai_threads`（测试期数据，业主授权） | `has_column` | `:230-237` |
+| v3→4 | `ai_messages` 加 `image_path`（区域识图截图留存） | `has_column` | `:238-244` |
+| v4→5 | `page_text_index` 加 `original_text` + 建 3 个 FTS 触发器 | `has_column` + `IF NOT EXISTS` | `:245-267` |
+| v5→6 | `ai_messages` 加 `action_type` | `has_column` | `:268-274` |
+| v6→7 | 仅记录版本：v7 只新增表，`SCHEMA_SQL` 已在旧库上建好 | — | `:275-282` |
+| v7→8 | `DROP TABLE IF EXISTS page_translation_cache`（内置翻译管线退役）；`translation_glossary` 保留 | `IF EXISTS` | `:283-290` |
+| v8→9 | `annotations` 加 `source TEXT NOT NULL DEFAULT 'original'` | `has_column` | `:291-302` |
+| v9→10 | 仅记录版本：只新增 `page_text_translation` 表 | — | `:303-309` |
+| v10→11 | `books` 加 `content_hash TEXT` | `has_column` | `:310-317` |
+| v11→12 | 仅记录版本：v12 只新增表 `book_outline_overrides`，`SCHEMA_SQL` 已在旧库上建好 | — | `:318-324` |
+| v12→13 | 仅记录版本；`reading_progress` 加 `zoom_basis INTEGER NOT NULL DEFAULT 1` 由链尾的 `has_column` 幂等 ALTER 完成（旧行保持旧基准，首次打开时按有效 K 换算） | `has_column`（链尾） | `:325-332`、`:342-351` |
+| 版本不匹配 | 只 `warn!`，不迁移 | — | `:333-339` |
 
-链尾还有两步「迁移后建索引」：`ensure_ai_window_indexes` 无条件调用（`:307-309`），`ensure_book_hash_index` 仅当 `books.content_hash` 已存在（`:310-318`，理由：半链库上还没跑 v10→11 的 ALTER）。
+v12→v13 不批量换算旧进度行：未打开过的旧书仍保持 `zoom_basis = 1`，首次打开时由 `restore_progress` 用当时有效 K 换算并写回 `2`（见 §2.3）。
+
+链尾还有两步「迁移后建索引」：`ensure_ai_window_indexes` 无条件调用（`:355`），`ensure_book_hash_index` 仅当 `books.content_hash` 已存在（`:356-364`，理由：半链库上还没跑 v10→11 的 ALTER）。
 
 ### 5.1 `has_column` 幂等策略（`connection.rs:141-153`）
 
 用 `PRAGMA table_info(<table>)` 遍历列名（`:144-152`）。动机写在 `:135-140`：如果进程在「ALTER 已提交、版本行未写」之间被杀（升级时崩溃 / OOM），下次启动会以 `duplicate column name` 永久打不开库——`has_column` 让这种半应用状态**自愈**。
 
-用法：每个 ALTER 分支先 `if !has_column(...)?` 再 ALTER（`:207`、`:214`、`:222`、`:231`、`:252`、`:278`）。**新增 ALTER 分支必须照抄这个模式。**
+用法：每个 ALTER 分支先 `if !has_column(...)?` 再 ALTER（`:225`、`:232`、`:240`、`:249`、`:270`、`:296`、`:313`、`:345`）。**新增 ALTER 分支必须照抄这个模式。**
 
-> 现存不一致（改库时注意）：v10→11 的 ALTER **没有** `has_column` 保护（`connection.rs:295`），在半应用状态下会失败。若要修一处，就修这一处。
+> v12→13 的链尾查表使用 `has_table`。它返回 `AppResult<bool>` 并传播
+> SQLite 查询错误，因此 schema 检查失败时不会再继续执行并记录新版本。
 
-### 5.2 「版本不匹配只 warn 不迁移」的含义（`connection.rs:298-304`）
+### 5.2 「版本不匹配只 warn 不迁移」的含义（`connection.rs:333-339`）
 
-当 `schema_version` 里的值既不是当前版本、也不命中任何 `Some(n)` 分支（例如库是 v11 而代码已 bump 到 v12，或库版本比代码新）时：
+当 `schema_version` 里的值既不是当前版本、也不命中任何 `Some(n)` 分支（例如库是 v12 而代码已 bump 到 v13，或库版本比代码新）时：
 
 - **不会**返回错误，应用继续启动；`warn!(recorded, expected, "schema version mismatch -- migration not yet implemented")`。
 - 该库此刻的状态 = `SCHEMA_SQL`（最新全量 DDL，`IF NOT EXISTS`）已执行，但**中间 ALTER 一个都没跑**。纯新增表能正常工作；需要 ALTER 的列会缺失，读写在运行期报 `no such column`。
@@ -538,7 +544,7 @@ Dart 侧的统一通道：`SettingsRepository.getSetting/setSetting`（`lib/data
 
 1. `schema.rs`：在 `SCHEMA_SQL`（`schema.rs:85-334`）中**按依赖顺序**追加 `CREATE TABLE IF NOT EXISTS`（被引用表在前，见 `schema.rs:82`），紧跟其 `CREATE INDEX`。
 2. `schema.rs`：bump `SCHEMA_VERSION`（`schema.rs:40`）并在上方文档注释里补一行 `12: ...`（注释体例见 `:16-39`）。
-3. `connection.rs`：在 `migrate_body` 的 `match` 里加 `Some(11) => { ... }` 分支。**纯新增表**只需 `record_version(conn)?;` + 一句 `tracing::info!`（照抄 `:257-264` 或 `:285-291`），因为 `SCHEMA_SQL` 已在老库上执行过。
+3. `connection.rs`：在 `migrate_body` 的 `match` 里加 `Some(11) => { ... }` 分支。**纯新增表**只需 `record_version(conn)?;` + 一句 `tracing::info!`（照抄 `:275-282` 或 `:303-309`），因为 `SCHEMA_SQL` 已在老库上执行过。
 4. 若新表需要索引，索引写进 `SCHEMA_SQL` 即可（表是新建的，不存在「列尚未 ALTER」问题）；只有**给既有表的新列**建索引才需要 `ensure_*_index` 模式（`schema.rs:42-80`）。
 5. `rust/src/db/repository/<name>.rs`：新建模块（体例见 `repo/category.rs`，最短样板）；在 `repo/mod.rs` 注册（`rust/src/db/repository/mod.rs:1-18`）。
 6. `rust/src/models/<name>.rs`：加 serde 结构体（若需要跨 FRB 边界）。
@@ -549,8 +555,8 @@ Dart 侧的统一通道：`SettingsRepository.getSetting/setSetting`（`lib/data
 ### 8.2 新增一列
 
 1. `schema.rs`：在对应 `CREATE TABLE` 里加列（新库直接带上），并 bump `SCHEMA_VERSION`（`:40`）+ 注释。
-2. `connection.rs`：加 `Some(11) => { ... }` 分支：`tracing::info!` → `if !has_column(conn, "<table>", "<column>")? { ALTER TABLE ... }` → `record_version(conn)?;`。**必须**用 `has_column`（`:141-153`），照抄 `:207-209` / `:278-282` 的写法；v10→11（`:295`）漏了这层保护，是反面例子。
-3. 若新列要索引：**不能**放进 `SCHEMA_SQL`（老库此时还没有该列，`execute_batch(SCHEMA_SQL)` 会失败），改用 `ensure_*_index` 函数并在 `migrate_body` 链尾按 `has_column` 条件调用（`schema.rs:50-59` + `connection.rs:310-318`）。
+2. `connection.rs`：加 `Some(11) => { ... }` 分支：`tracing::info!` → `if !has_column(conn, "<table>", "<column>")? { ALTER TABLE ... }` → `record_version(conn)?;`。**必须**用 `has_column`（`:141-153`），照抄 `:225-227` 的写法。v10→11 现已补上同样的保护。
+3. 若新列要索引：**不能**放进 `SCHEMA_SQL`（老库此时还没有该列，`execute_batch(SCHEMA_SQL)` 会失败），改用 `ensure_*_index` 函数并在 `migrate_body` 链尾按 `has_column` 条件调用（`schema.rs:50-59` + `connection.rs:356-364`）。
 4. `repo/<table>.rs`：更新 `SELECT_COLS` 常量（如 `repo/book.rs:14`、`repo/ai.rs:13`、`repo/ai.rs:17`）、`INSERT` 与 UPDATE 语句、以及行映射闭包。
 5. `models/*.rs`：结构体加字段；**若该结构体来自 `settings` 的 JSON（如 `AiConfig`），必须带 `#[serde(default)]` 并同步 `impl Default`**（`models/ai.rs:106-112`、`:257-298`），否则老 JSON 读不出来。
 6. `api.rs` 与 `frb_generated`：运行时若结构体跨 FRB 边界，需重跑 codegen。
@@ -581,7 +587,7 @@ Dart 侧的统一通道：`SettingsRepository.getSetting/setSetting`（`lib/data
 
 | # | 事项 | 状态 |
 |---|---|---|
-| 1 | 简报给的 `connection.rs:205-292` / `:302-307` 行号与实际有偏移；本文按真实读取写作：match 分支 `:197-305`，版本不匹配 warn 在 `:298-304` | 已核实（按实际行号改写） |
+| 1 | 迁移链行号在 2026-12-26 加固后同步：match 分支 `:198-366`，版本不匹配 warn 在 `:333-339` | 已核实（按实际行号改写） |
 | 2 | `page_text_translation.kind` / `sub_type` 的具体取值域（代码只写 NOT NULL，未见枚举校验） | 待核（未在 repository 里找到取值约束） |
 | 3 | `translation_config` 的完整字段表 | 待核（本文只依据 `translate/mod.rs:193-201` 与 `models/translate.rs:107` 说明其存在与目标语言不在其中；字段级清单需另读 `models/translate.rs`） |
 | 4 | `page_text_index` 是否存在启动期重建/清理逻辑（本文确认无显式 DELETE，仅靠级联） | 待核 |

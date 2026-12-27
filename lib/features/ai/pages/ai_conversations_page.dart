@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/layout_breakpoints.dart';
+import 'package:rbwa/core/widgets/app_panel.dart';
 import 'package:rbwa/core/widgets/confirm_dialog.dart';
 import 'package:rbwa/core/widgets/empty_state.dart';
+import 'package:rbwa/core/widgets/page_header.dart';
 import 'package:rbwa/features/ai/providers/ai_provider.dart';
 import 'package:rbwa/features/ai/widgets/ai_thread_tile.dart';
 import 'package:rbwa/features/ai/widgets/message_bubble.dart';
@@ -28,18 +31,41 @@ class _AiConversationsPageState extends ConsumerState<AiConversationsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final threads = ref.watch(aiProvider).threads;
+    // Window metadata only (C2/M3): the threads reference changes on
+    // add/remove/lazy load, never on a streaming tick.
+    final threads = ref.watch(aiProvider.select((s) => s.threads));
     // The selection survives window deletion (the right pane falls back to
     // the hint below); a stale id is harmless.
     final selected = threads.where((t) => t.id == _selectedId).firstOrNull;
 
     // Phones: a 280dp list plus a conversation pane leaves neither usable.
     // Show the list, and open a conversation as its own screen.
-    final compact =
-        PlatformHost.current.compactUi(MediaQuery.sizeOf(context).width);
+    final width = MediaQuery.sizeOf(context).width;
+    final compact = PlatformHost.current.compactUi(width);
+    final pagePadding = isCompactWidth(width) ? 16.0 : 24.0;
+    final header = PageHeader(
+      title: 'AI 对话',
+      subtitle: '按书查看历史对话',
+      currentIcon: LucideIcons.sparkles,
+      currentIconTooltip: 'AI 对话',
+    );
     if (compact) {
       if (selected == null) {
-        return _threadList(threads, compact: true);
+        return Scaffold(
+          body: SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(pagePadding, 16, pagePadding, 0),
+                  child: header,
+                ),
+                const SizedBox(height: 12),
+                Expanded(child: _threadList(threads, compact: true)),
+              ],
+            ),
+          ),
+        );
       }
       return Column(
         children: [
@@ -77,22 +103,36 @@ class _AiConversationsPageState extends ConsumerState<AiConversationsPage> {
     }
 
     // The desktop page is not inside a Scaffold, so it must paint its own
-    // surface: without this the right pane (EmptyState has no background of
-    // its own) rendered transparent and the window showed through as black.
+    // surface. AppPanel supplies the surface, border, radius and shadow for
+    // the two-pane content below the page header.
     return Material(
       color: Theme.of(context).colorScheme.surface,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Left: books with conversations.
-          _threadList(threads, compact: false),
-          // Right: the selected book's full conversation.
-          Expanded(
-            child: selected == null
-                ? const _NoSelection()
-                : _conversation(selected),
-          ),
-        ],
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(pagePadding, 16, pagePadding, 28),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            header,
+            const SizedBox(height: 12),
+            Expanded(
+              child: AppPanel(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Left: books with conversations.
+                    _threadList(threads, compact: false),
+                    // Right: the selected book's full conversation.
+                    Expanded(
+                      child: selected == null
+                          ? const _NoSelection()
+                          : _conversation(selected),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -116,15 +156,19 @@ class _AiConversationsPageState extends ConsumerState<AiConversationsPage> {
                     visualDensity: VisualDensity.compact,
                     onPressed: () => _confirmDelete(t),
                   ),
-                  onTap: () => setState(() => _selectedId = t.id),
+                  onTap: () {
+                    setState(() => _selectedId = t.id);
+                    // Messages load on demand (M3); the page's selection is
+                    // independent of the reader's active thread.
+                    ref.read(aiProvider.notifier).loadThreadMessages(t.id);
+                  },
                 ),
             ],
           );
     if (!compact) {
-      return Material(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
-        child: Container(
-          width: 280,
+      return SizedBox(
+        width: 280,
+        child: DecoratedBox(
           decoration: BoxDecoration(
             border: Border(
               right: BorderSide(
@@ -132,13 +176,13 @@ class _AiConversationsPageState extends ConsumerState<AiConversationsPage> {
               ),
             ),
           ),
+          // AppPanel supplies the ink surface for the rows; this column only
+          // adds the divider against the conversation pane.
           child: list,
         ),
       );
     }
-    return Scaffold(
-      body: SafeArea(child: list),
-    );
+    return list;
   }
 
   /// One window's messages.
@@ -153,7 +197,11 @@ class _AiConversationsPageState extends ConsumerState<AiConversationsPage> {
           ),
           const SizedBox(height: 4),
           Text(
-            '共 ${selected.messages.length} 条消息',
+            // Unloaded windows (M3 lazy history) fetch their messages on
+            // selection; the count appears once the load lands.
+            selected.messagesLoaded
+                ? '共 ${selected.messages.length} 条消息'
+                : '加载中…',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),

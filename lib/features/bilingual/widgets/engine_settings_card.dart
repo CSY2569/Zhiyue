@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/features/bilingual/providers/engine_provider.dart';
 import 'package:rbwa/src/rust/models/translate.dart';
 
@@ -82,6 +83,7 @@ class _StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final spec = Theme.of(context).extension<SkinSpec>();
     final (label, color) = switch (kind) {
       EngineStatusKind.installed => (bundled ? '已内置' : '已就绪', Colors.green),
       EngineStatusKind.installing => ('安装中', Colors.blue),
@@ -89,10 +91,11 @@ class _StatusChip extends StatelessWidget {
       EngineStatusKind.notInstalled => ('未找到', Colors.grey),
     };
     return Container(
+      key: const Key('engine-status-chip'),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(spec?.radiusMedium ?? 10),
       ),
       child: Text(
         label,

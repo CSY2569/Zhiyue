@@ -151,6 +151,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_f_64(dynamic raw);
 
   @protected
+  GetSettingResult dco_decode_get_setting_result(dynamic raw);
+
+  @protected
   GlossaryEntry dco_decode_glossary_entry(dynamic raw);
 
   @protected
@@ -313,6 +316,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   (String, String) dco_decode_record_string_string(dynamic raw);
+
+  @protected
+  RestoreProgressResult dco_decode_restore_progress_result(dynamic raw);
 
   @protected
   ScanPageResult dco_decode_scan_page_result(dynamic raw);
@@ -517,6 +523,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
+  GetSettingResult sse_decode_get_setting_result(SseDeserializer deserializer);
+
+  @protected
   GlossaryEntry sse_decode_glossary_entry(SseDeserializer deserializer);
 
   @protected
@@ -709,6 +718,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   (String, String) sse_decode_record_string_string(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RestoreProgressResult sse_decode_restore_progress_result(
     SseDeserializer deserializer,
   );
 
@@ -955,6 +969,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_get_setting_result(
+    GetSettingResult self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_glossary_entry(GlossaryEntry self, SseSerializer serializer);
@@ -1208,6 +1228,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_record_string_string(
     (String, String) self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_restore_progress_result(
+    RestoreProgressResult self,
     SseSerializer serializer,
   );
 

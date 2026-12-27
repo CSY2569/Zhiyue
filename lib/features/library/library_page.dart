@@ -4,33 +4,32 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:rbwa/core/layout_breakpoints.dart';
 import 'package:rbwa/core/theme/layout_metrics.dart';
-import 'package:rbwa/core/theme/reading_theme.dart';
-import 'package:rbwa/core/theme/reading_theme_controller.dart';
-import 'package:rbwa/core/theme/theme_controller.dart';
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/widgets/confirm_dialog.dart';
 import 'package:rbwa/core/widgets/empty_state.dart';
 import 'package:rbwa/core/widgets/loading_state.dart';
+import 'package:rbwa/core/widgets/nav_pill_button.dart';
 import 'package:rbwa/core/widgets/search_field.dart';
+import 'package:rbwa/features/library/library_drawer_key.dart';
 import 'package:rbwa/features/library/providers/library_providers.dart';
 import 'package:rbwa/features/library/providers/library_selection_provider.dart';
-import 'package:rbwa/features/library/widgets/library_selection_bar.dart';
 import 'package:rbwa/features/library/widgets/book_grid.dart';
 import 'package:rbwa/features/library/widgets/category_assign_dialog.dart';
 import 'package:rbwa/features/library/widgets/category_rail.dart';
-import 'package:rbwa/features/library/widgets/floating_panels.dart';
 import 'package:rbwa/features/library/widgets/library_filter_bar.dart';
+import 'package:rbwa/features/library/widgets/library_selection_bar.dart';
 import 'package:rbwa/src/rust/models/book.dart';
-import 'package:rbwa/platform/platform_host.dart';
 
 /// Library / bookshelf page (FEATURES §2).
 ///
-/// Layout follows the reference design's floating-panel shell: a rounded
-/// navigation panel (rail) beside a rounded content panel, both floating on
-/// the window background. The content panel stacks a header (title +
-/// search), a segmented filter row, and the book shelf. The import FAB opens
-/// a multi-select file picker; books are copied into the app data dir and
-/// de-duplicated by original path in Rust.
+/// Docked shell: the category rail sits flush against the content area behind
+/// a single hairline (no floating panels). The content stacks the four-button
+/// title row, the shared search/filter toolbar and the shelf. On compact
+/// widths the rail becomes a drawer opened from the window bar. The import
+/// FAB opens a multi-select file picker; books are copied into the app data
+/// dir and de-duplicated by original path in Rust.
 class LibraryPage extends ConsumerStatefulWidget {
   const LibraryPage({super.key});
 
@@ -39,90 +38,92 @@ class LibraryPage extends ConsumerStatefulWidget {
 }
 
 class _LibraryPageState extends ConsumerState<LibraryPage> {
-  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  /// Keeps the shelf subtree alive when the Scaffold is rebuilt with or
+  /// without the shared drawer key as the route becomes current / offstage.
+  final GlobalKey _contentKey = GlobalKey(debugLabel: 'library-content');
 
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    final mobile = PlatformHost.current.phoneLayout(width);
+    final compact = isCompactWidth(width);
+    // GoRouter keeps earlier library routes mounted (offstage) when a detail
+    // page is pushed. Only the current route may own the shared drawer key;
+    // a retained route would otherwise attach the same GlobalKey twice.
+    final route = ModalRoute.of(context);
+    final scaffoldKey = (route?.isCurrent ?? true)
+        ? ref.watch(libraryScaffoldKeyProvider)
+        : null;
     final allBooks = ref.watch(libraryBooksProvider).valueOrNull;
     final shownBooks = ref.watch(filteredBooksProvider);
-    final railWidth = Golden.railWidthFor(width);
     final scheme = Theme.of(context).colorScheme;
+    final spec = Theme.of(context).extension<SkinSpec>();
     final selecting = ref.watch(
       librarySelectionProvider.select((s) => s.active),
     );
+    final side = compact ? 16.0 : 24.0;
 
-    final content = PanelSurface(
+    final content = KeyedSubtree(
+      key: _contentKey,
       child: Column(
+        // Stretch so the title row and toolbar fill the content width and
+        // their shrink-wrapping children align to the page's left margin
+        // instead of being centered by the Column's default center alignment.
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header: page identity + search, inside the content panel.
-          _PanelHeader(
-            compact: mobile,
-            bookCount: allBooks?.length,
-            filteredCount: shownBooks.length,
-            onOpenDrawer:
-                mobile ? () => _scaffoldKey.currentState?.openDrawer() : null,
-            onToggleTheme: () => _toggleTheme(context, ref),
-            onOpenSettings: () => context.push('/settings'),
+          _LibraryHeader(
+            total: allBooks?.length,
+            shown: shownBooks.length,
+            horizontalPadding: side,
           ),
-          // Segmented filter row (the reference design's pill bar).
-          LibraryFilterHeader(count: shownBooks.length),
-          Expanded(child: _Body(onBookTap: (b) => _openBook(context, ref, b))),
+          _LibraryToolbar(horizontalPadding: side),
+          Expanded(
+            child: _Body(
+              onBookTap: (b) => _openBook(context, ref, b),
+              horizontalPadding: side,
+            ),
+          ),
         ],
       ),
     );
 
-    final scaffold = Scaffold(
-      key: _scaffoldKey,
+    return Scaffold(
+      key: scaffoldKey,
       backgroundColor: scheme.surface,
-      drawer: mobile
+      drawer: compact
           ? Drawer(
               width: 280,
-              child: PanelSurface(
-                radius: 0,
-                border: false,
-                child: SafeArea(child: CategoryRail(width: 280)),
-              ),
+              backgroundColor: scheme.surfaceContainerLow,
+              child: SafeArea(child: const CategoryRail(width: 280)),
             )
           : null,
-      body: FloatingPanels(
-        phone: mobile,
-        background: scheme.surface,
-        side:
-            mobile ? null : PanelSurface(child: CategoryRail(width: railWidth)),
-        sideWidth: railWidth,
-        content: content,
-      ),
-      // Bulk-selection actions replace the import FAB while selecting.
+      body: compact
+          ? content
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerLow,
+                    border: Border(
+                      right: BorderSide(
+                        color: spec?.hairline ?? scheme.outlineVariant,
+                      ),
+                    ),
+                  ),
+                  child: const CategoryRail(width: 208),
+                ),
+                Expanded(child: content),
+              ],
+            ),
+      // Bulk-selection actions replace the import entry while selecting.
       floatingActionButton: selecting
           ? null
-          : FloatingActionButton(
-              tooltip: '导入文档',
-              onPressed: () => _import(context, ref),
-              child: const Icon(LucideIcons.plus, size: 24),
+          : Padding(
+              padding: const EdgeInsets.only(right: 8, bottom: 8),
+              child: _ImportButton(onPressed: () => _import(context, ref)),
             ),
       bottomNavigationBar: const LibrarySelectionBar(),
     );
-    return scaffold;
-  }
-
-  /// Light <-> dark switch for the shelf header.
-  ///
-  /// Acts on the reading-theme choice (the same setting the settings page
-  /// owns) so it works for every selection, not just 「跟随亮度」: the old
-  /// implementation flipped the legacy [ThemeMode], which only participates
-  /// while the choice is `auto`.
-  void _toggleTheme(BuildContext context, WidgetRef ref) {
-    final choice = ref.read(readingThemeControllerProvider);
-    final effective = resolveReadingTheme(
-      choice,
-      ref.read(themeControllerProvider),
-      MediaQuery.platformBrightnessOf(context),
-    );
-    ref
-        .read(readingThemeControllerProvider.notifier)
-        .set(toggledReadingTheme(effective));
   }
 
   /// Guards against a double tap pushing two reader routes (a `push` no
@@ -185,9 +186,13 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
 /// Body: shows the empty-state guide when the library has no books, the grid
 /// when it does, or a loading indicator while fetching.
 class _Body extends ConsumerWidget {
-  const _Body({required this.onBookTap});
+  const _Body({
+    required this.onBookTap,
+    required this.horizontalPadding,
+  });
 
   final void Function(Book book) onBookTap;
+  final double horizontalPadding;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -209,6 +214,7 @@ class _Body extends ConsumerWidget {
           return const _EmptyLibraryGuide();
         }
         return BookGrid(
+          horizontalPadding: horizontalPadding,
           onBookTap: onBookTap,
           onToggleFavorite: (b) =>
               ref.read(libraryBooksProvider.notifier).toggleFavorite(b.id),
@@ -250,6 +256,35 @@ class _Body extends ConsumerWidget {
   }
 }
 
+/// The import entry: the primary filled FAB at the bottom-right of the shelf.
+class _ImportButton extends StatelessWidget {
+  const _ImportButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: '导入文档',
+      child: FilledButton.icon(
+        key: const Key('import-button'),
+        onPressed: onPressed,
+        icon: const Icon(LucideIcons.plus, size: 20),
+        label: const Text('导入'),
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          // Keep the designed 44-high pill on desktop too (the adaptive
+          // density would otherwise shrink it) and let the button's visible
+          // bounds match the FAB's 24dp inset.
+          visualDensity: VisualDensity.standard,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+      ),
+    );
+  }
+}
+
 /// Empty-state guide (FEATURES 2.2): explains supported formats + import entry.
 class _EmptyLibraryGuide extends StatelessWidget {
   const _EmptyLibraryGuide();
@@ -258,7 +293,7 @@ class _EmptyLibraryGuide extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(Golden.s34),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -304,129 +339,107 @@ class _EmptyLibraryGuide extends StatelessWidget {
   }
 }
 
-/// Header of the content panel: drawer / title + holdings on the left, search
-/// and actions on the right.
-///
-/// Unlike an AppBar it has no elevation or divider -- the panel is already a
-/// raised surface, so a second rule inside it would double the separation.
-class _PanelHeader extends ConsumerWidget {
-  const _PanelHeader({
-    required this.compact,
-    required this.bookCount,
-    required this.filteredCount,
-    required this.onOpenDrawer,
-    required this.onToggleTheme,
-    required this.onOpenSettings,
+/// Home title row: the 「我的书库」 title pill followed by the library, AI and
+/// search pills, with the holdings count underneath.
+class _LibraryHeader extends StatelessWidget {
+  const _LibraryHeader({
+    required this.total,
+    required this.shown,
+    required this.horizontalPadding,
   });
 
-  final bool compact;
-  final int? bookCount;
-  final int? filteredCount;
-  final VoidCallback? onOpenDrawer;
-  final VoidCallback onToggleTheme;
-  final VoidCallback onOpenSettings;
+  final int? total;
+  final int shown;
+  final double horizontalPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final subtitle = total == null
+        ? null
+        : (total != shown ? '$shown / $total 本' : '共 $total 本');
+    return Padding(
+      padding: EdgeInsets.fromLTRB(horizontalPadding, 16, horizontalPadding, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              NavPillButton(
+                label: '我的书库',
+                tooltip: '我的书库',
+                emphasizeTitle: true,
+                onPressed: () {},
+              ),
+              NavPillButton(
+                icon: LucideIcons.library,
+                tooltip: '书库',
+                selected: true,
+                onPressed: () {},
+              ),
+              NavPillButton(
+                icon: LucideIcons.sparkles,
+                tooltip: 'AI 对话',
+                onPressed: () => context.push('/ai-chat'),
+              ),
+              NavPillButton(
+                icon: LucideIcons.search,
+                tooltip: '全文搜索',
+                onPressed: () => context.push('/search'),
+              ),
+            ],
+          ),
+          if (subtitle != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                subtitle,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shared toolbar below the title row: book search + the file-type filter.
+class _LibraryToolbar extends ConsumerWidget {
+  const _LibraryToolbar({required this.horizontalPadding});
+
+  final double horizontalPadding;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final total = bookCount;
-    final shown = filteredCount;
-    final subtitle = total == null
-        ? null
-        : (shown != null && shown != total
-            ? '$shown / $total 本'
-            : '共 $total 本');
-
-    final title = Row(
-      children: [
-        if (onOpenDrawer != null)
-          IconButton(
-            icon: const Icon(LucideIcons.menu, size: 20),
-            tooltip: '书库与文件夹',
-            onPressed: onOpenDrawer,
-          ),
-        Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '我的书库',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontFamily: 'serif',
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.4,
-                ),
-              ),
-              if (subtitle != null)
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        compact ? Golden.s8 : Golden.s21,
-        Golden.s13,
-        Golden.s8,
-        Golden.s4,
-      ),
-      child: Row(
-        children: [
-          if (compact)
-            Expanded(child: title)
-          else ...[
-            SizedBox(width: 240, child: title),
-            const SizedBox(width: Golden.s21),
-            Expanded(
-              child: DebouncedSearchField(
-                hint: '搜索书名…',
-                pill: true,
-                fillColor: scheme.surfaceContainerHighest.withValues(
-                  alpha: 0.65,
+      padding: EdgeInsets.fromLTRB(horizontalPadding, 12, horizontalPadding, 10),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final searchWidth =
+              constraints.maxWidth < 420 ? constraints.maxWidth : 420.0;
+          return Wrap(
+            spacing: 12,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: searchWidth,
+                child: DebouncedSearchField(
+                  hint: '搜索书名…',
+                  onChanged: (value) => ref
+                      .read(libraryFilterProvider.notifier)
+                      .setSearchQuery(value),
                 ),
-                onChanged: (value) => ref
-                    .read(libraryFilterProvider.notifier)
-                    .setSearchQuery(value),
               ),
-            ),
-          ],
-          if (compact)
-            SizedBox(
-              width: 180,
-              child: DebouncedSearchField(
-                hint: '搜索书名…',
-                pill: true,
-                fillColor: scheme.surfaceContainerHighest.withValues(
-                  alpha: 0.65,
-                ),
-                onChanged: (value) => ref
-                    .read(libraryFilterProvider.notifier)
-                    .setSearchQuery(value),
-              ),
-            ),
-          IconButton(
-            icon: const Icon(LucideIcons.sunMoon, size: 20),
-            tooltip: '切换主题',
-            onPressed: onToggleTheme,
-          ),
-          IconButton(
-            icon: const Icon(LucideIcons.settings, size: 20),
-            tooltip: '设置',
-            onPressed: onOpenSettings,
-          ),
-        ],
+              const LibraryFilterBar(),
+            ],
+          );
+        },
       ),
     );
   }

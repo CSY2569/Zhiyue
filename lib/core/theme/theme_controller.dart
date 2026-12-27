@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:rbwa/core/settings/settings_store.dart';
+import 'package:rbwa/core/theme/theme_migration.dart';
 import 'package:rbwa/data/repositories/settings_repository.dart';
 
 /// Theme mode preference (FEATURES 8.2 / 8.3).
@@ -19,6 +20,7 @@ class ThemeController extends Notifier<ThemeMode> {
   }
 
   Future<void> _hydrate() async {
+    await migrateLegacyThemeSettings(ref.read(settingsRepositoryProvider));
     final value = await loadSetting(
       ref.read(settingsRepositoryProvider),
       _key,
@@ -53,3 +55,19 @@ class ThemeController extends Notifier<ThemeMode> {
 /// Riverpod provider for the active theme mode.
 final themeControllerProvider =
     NotifierProvider<ThemeController, ThemeMode>(ThemeController.new);
+
+/// Flips the app's light/dark mode.
+///
+/// Explicit modes swap directly; `system` resolves against the currently
+/// effective [Brightness] and stores the opposite as an explicit mode, so the
+/// toggle always lands somewhere visible.
+ThemeMode toggledThemeMode(ThemeMode current, Brightness effective) {
+  switch (current) {
+    case ThemeMode.light:
+      return ThemeMode.dark;
+    case ThemeMode.dark:
+      return ThemeMode.light;
+    case ThemeMode.system:
+      return effective == Brightness.dark ? ThemeMode.light : ThemeMode.dark;
+  }
+}

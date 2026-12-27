@@ -41,7 +41,9 @@
 /// (rename / hide / reorder) plus bookmarks added by the user. pdfium can only
 /// READ an outline, so the edits live here and are merged over the original
 /// tree at read time; the PDF itself is never rewritten.
-pub const SCHEMA_VERSION: u32 = 12;
+/// 13: `reading_progress.zoom_basis` -- `zoom` becomes a physical-percentage
+/// factor; legacy rows keep basis 1 and are converted on their first read.
+pub const SCHEMA_VERSION: u32 = 13;
 
 /// Indexes for per-book AI conversation windows (v3, FEATURES 6.5.4).
 ///
@@ -128,11 +130,12 @@ CREATE INDEX IF NOT EXISTS idx_books_file_type   ON books(file_type);
 --    Page number + zoom per book. Cascades on book delete.
 -- ===========================================================================
 CREATE TABLE IF NOT EXISTS reading_progress (
-    book_id   INTEGER PRIMARY KEY,
-    page      INTEGER NOT NULL DEFAULT 1,
-    zoom      REAL NOT NULL DEFAULT 1.2,       -- default 120% (FEATURES 3.2.1)
-    view_mode TEXT NOT NULL DEFAULT 'single',  -- 'single' | 'double_scroll' | 'double_page'
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    book_id     INTEGER PRIMARY KEY,
+    page        INTEGER NOT NULL DEFAULT 1,
+    zoom        REAL NOT NULL DEFAULT 1.0,      -- 100% = actual printed size
+    view_mode   TEXT NOT NULL DEFAULT 'single', -- 'single' | 'double_scroll' | 'double_page'
+    zoom_basis  INTEGER NOT NULL DEFAULT 2,     -- 1 = legacy, 2 = physical
+    updated_at  TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE
 );
 

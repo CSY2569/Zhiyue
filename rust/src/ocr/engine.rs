@@ -60,8 +60,10 @@ pub(crate) struct RapidOcrEngine;
 type LoadResult = Result<Mutex<RapidOcr>, String>;
 
 /// One lazily loaded engine per mode. `None` = not loaded yet (or the last
-/// attempt failed and will be retried); a successful load is kept for the
-/// rest of the process.
+/// attempt failed and will be retried). Only ONE mode stays resident: a fresh
+/// load evicts the other slot (single active mode -- server + mobile weights
+/// together cost hundreds of MB), and [RapidOcrEngine::release] drops both on
+/// reader exit / system memory pressure.
 static ENGINES: [Mutex<Option<Arc<Mutex<RapidOcr>>>>; 2] = [Mutex::new(None), Mutex::new(None)];
 
 impl RapidOcrEngine {
@@ -171,12 +173,29 @@ impl RapidOcrEngine {
 
     /// ONNX Runtime worker threads. Phones have heterogeneous big.LITTLE
     /// cores: using every core lets little cores straggle, so cap at 4 and
-    /// floor at 2.
+    /// floor at 2. Desktop caps at 4 too: det/cls/rec are three separate
+    /// sessions, and 8 intra threads each would fight the UI / render threads
+    /// for cores during a scan.
     fn intra_threads() -> usize {
         let cores = std::thread::available_parallelism()
             .map(|n| n.get())
             .unwrap_or(4);
-        cores.clamp(2, if cfg!(target_os = "android") { 4 } else { 8 })
+        cores.clamp(2, 4)
+    }
+
+    /// Drop both cached engines, freeing the ONNX sessions and model weights
+    /// (reader exit / system memory pressure). In-flight scans keep their
+    /// `Arc` clone and finish normally; the next scan reloads lazily. Returns
+    /// whether any resident engine was dropped.
+    pub(super) fn release() -> bool {
+        let mut dropped = false;
+        for slot in &ENGINES {
+            // One slot lock at a time, never nested -- see run().
+            if slot.lock().unwrap_or_else(|e| e.into_inner()).take().is_some() {
+                dropped = true;
+            }
+        }
+        dropped
     }
 
     /// One scan run under the mode's engine lock.
@@ -195,17 +214,31 @@ impl RapidOcrEngine {
         // that failure in a OnceLock made every later scan return the same
         // error for the rest of the process while availability still read
         // true (so the UI never offered to reinstall the models).
-        let engine_handle = {
+        let (engine_handle, fresh_load) = {
             let slot = &ENGINES[Self::slot(mode)];
             let mut cached = slot.lock().unwrap_or_else(|e| e.into_inner());
+            let mut fresh = false;
             if cached.is_none() {
                 match Self::load(mode) {
-                    Ok(engine) => *cached = Some(Arc::new(engine)),
+                    Ok(engine) => {
+                        *cached = Some(Arc::new(engine));
+                        fresh = true;
+                    }
                     Err(e) => return Err(AppError::Ocr(e)),
                 }
             }
-            Arc::clone(cached.as_ref().expect("just populated"))
+            (Arc::clone(cached.as_ref().expect("just populated")), fresh)
         };
+        if fresh_load {
+            // Single active mode: a freshly loaded model set evicts the other
+            // one so the two never stay resident together. In-flight scans of
+            // the other mode keep their Arc clone and finish; its next scan
+            // reloads lazily. This drop runs OUTSIDE the slot lock above --
+            // never nest the two slot locks (two concurrent first scans of
+            // different modes would deadlock).
+            let other = &ENGINES[1 - Self::slot(mode)];
+            *other.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        }
         let mut engine = engine_handle
             .lock()
             .map_err(|_| AppError::Ocr("OCR 引擎内部错误（锁中毒）".into()))?;

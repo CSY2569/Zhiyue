@@ -7,25 +7,24 @@ import 'package:lucide_flutter/lucide_flutter.dart';
 ///
 /// The library title filter and the full-text search page used to carry
 /// identical controller/timer/clear-button code; this widget owns that
-/// lifecycle. [pill] selects the rounded filled style used in the library
-/// toolbar; the default is the outlined style used on the search page.
+/// lifecycle. Its decoration comes entirely from the theme's
+/// `InputDecorationTheme` (boxed, card-filled on every skin); the widget only
+/// fixes the field's height (36 by default, 40 on the search page).
 class DebouncedSearchField extends StatefulWidget {
   const DebouncedSearchField({
     super.key,
     required this.hint,
     required this.onChanged,
     this.autofocus = false,
-    this.pill = false,
-    this.fillColor,
     this.duration = const Duration(milliseconds: 300),
+    this.height = 36,
   });
 
   final String hint;
   final ValueChanged<String> onChanged;
   final bool autofocus;
-  final bool pill;
-  final Color? fillColor;
   final Duration duration;
+  final double height;
 
   @override
   State<DebouncedSearchField> createState() => _DebouncedSearchFieldState();
@@ -58,33 +57,37 @@ class _DebouncedSearchFieldState extends State<DebouncedSearchField> {
 
   @override
   Widget build(BuildContext context) {
-    final border = widget.pill
-        ? OutlineInputBorder(
-            borderRadius: BorderRadius.circular(24),
-            borderSide: BorderSide.none,
-          )
-        : const OutlineInputBorder();
-    return TextField(
-      controller: _controller,
-      autofocus: widget.autofocus,
-      onChanged: _onChanged,
-      decoration: InputDecoration(
-        hintText: widget.hint,
-        prefixIcon: const Icon(LucideIcons.search, size: 20),
-        isDense: true,
-        contentPadding:
-            widget.pill ? const EdgeInsets.symmetric(vertical: 0) : null,
-        border: border,
-        filled: widget.pill,
-        fillColor: widget.pill ? widget.fillColor : null,
-        suffixIcon: _hasText
-            ? IconButton(
-                icon: const Icon(LucideIcons.x, size: 20),
-                tooltip: '清空',
-                visualDensity: VisualDensity.compact,
-                onPressed: _clear,
-              )
-            : null,
+    return SizedBox(
+      height: widget.height,
+      child: TextField(
+        controller: _controller,
+        autofocus: widget.autofocus,
+        onChanged: _onChanged,
+        decoration: InputDecoration(
+          hintText: widget.hint,
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+          prefixIcon: const Icon(LucideIcons.search, size: 20),
+          prefixIconConstraints:
+              const BoxConstraints(minWidth: 40, minHeight: 32),
+          suffixIconConstraints:
+              const BoxConstraints(minWidth: 40, minHeight: 32),
+          suffixIcon: _hasText
+              ? SizedBox(
+                  width: 32,
+                  height: 32,
+                  child: IconButton(
+                    icon: const Icon(LucideIcons.x, size: 20),
+                    tooltip: '清空',
+                    padding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                    constraints:
+                        const BoxConstraints.tightFor(width: 32, height: 32),
+                    onPressed: _clear,
+                  ),
+                )
+              : null,
+        ),
       ),
     );
   }

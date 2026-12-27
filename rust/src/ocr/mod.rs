@@ -92,6 +92,20 @@ pub fn engine() -> &'static dyn OcrEngine {
     &STUB
 }
 
+/// Drop any resident OCR engines, freeing the ONNX sessions and model weights
+/// (reader exit / system memory pressure). Returns whether an engine was
+/// actually dropped; the next scan reloads lazily. Without the `ocr` feature
+/// nothing is ever resident, so this is always false.
+#[cfg(feature = "ocr")]
+pub fn release_engines() -> bool {
+    engine::RapidOcrEngine::release()
+}
+
+#[cfg(not(feature = "ocr"))]
+pub fn release_engines() -> bool {
+    false
+}
+
 #[cfg(not(feature = "ocr"))]
 impl OcrEngine for StubOcrEngine {
     fn is_available(&self) -> bool {

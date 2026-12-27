@@ -101,43 +101,52 @@ fn match_expr(query: &str) -> String {
 /// boundary differences between query and page text).
 fn snippet(text: &str, query: &str) -> String {
     const SNIPPET_HALF: usize = 30;
-    let chars: Vec<char> = text.trim().chars().collect();
-    if chars.is_empty() {
+    let text = text.trim();
+    if text.is_empty() {
         return String::new();
     }
-    let q: Vec<char> = query.trim().chars().collect();
-    let mut hit = find_subseq(&chars, &q);
-    if hit.is_none() {
-        hit = tokenize(query)
-            .split_whitespace()
-            .next()
-            .map(|t| t.chars().collect::<Vec<_>>())
-            .and_then(|t| find_subseq(&chars, &t));
-    }
+    let q = query.trim();
+    // Byte-range search on the &str (std's accelerated substring scan): the
+    // old version materialized the WHOLE page as Vec<char> and scanned char
+    // windows -- one full-page allocation per hit page, up to 500 per search.
+    let tokens = tokenize(query);
+    let first_token = tokens.split_whitespace().next();
+    let (hit, needle) = match text.match_indices(q).next() {
+        Some((i, _)) if !q.is_empty() => (Some(i), q),
+        _ => match first_token.and_then(|t| text.match_indices(t).next().map(|(i, _)| (i, t))) {
+            Some((i, t)) => (Some(i), t),
+            None => (None, q),
+        },
+    };
     let Some(hit) = hit else {
         // No verbatim occurrence: head of the text as a plain context.
-        let take = chars.len().min(SNIPPET_HALF * 2);
-        return chars[..take].iter().collect();
+        return text.chars().take(SNIPPET_HALF * 2).collect();
     };
-    let start = hit.saturating_sub(SNIPPET_HALF);
-    let end = (hit + q.len() + SNIPPET_HALF).min(chars.len());
+    // Walk ±SNIPPET_HALF CHARS around the byte-range hit; only the window is
+    // materialized, never the whole page.
+    let start = text[..hit]
+        .char_indices()
+        .rev()
+        .take(SNIPPET_HALF)
+        .last()
+        .map(|(i, _)| i)
+        .unwrap_or(0);
+    let needle_chars = needle.chars().count();
+    let end = text[hit..]
+        .char_indices()
+        .take(needle_chars + SNIPPET_HALF)
+        .last()
+        .map(|(i, c)| hit + i + c.len_utf8())
+        .unwrap_or(text.len());
     let mut out = String::new();
     if start > 0 {
         out.push('…');
     }
-    out.extend(&chars[start..end]);
-    if end < chars.len() {
+    out.push_str(&text[start..end]);
+    if end < text.len() {
         out.push('…');
     }
     out
-}
-
-/// First index of [needle] in [haystack], or None.
-fn find_subseq(haystack: &[char], needle: &[char]) -> Option<usize> {
-    if needle.is_empty() || needle.len() > haystack.len() {
-        return None;
-    }
-    haystack.windows(needle.len()).position(|w| w == needle)
 }
 
 /// Mark the book's index as fully built (settings KV, survives restarts;

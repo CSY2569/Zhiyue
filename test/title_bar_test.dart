@@ -1,5 +1,7 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_flutter/lucide_flutter.dart';
 
 import 'package:rbwa/app.dart';
 import 'helpers/widget_harness.dart';
@@ -45,5 +47,31 @@ void main() {
     expect(find.text('智阅'), findsOneWidget);
     expect(tester.takeException(), isNull,
         reason: 'back-to-library: ${tester.takeException()}');
+  });
+
+  testWidgets('title bar shows the menu entry and invokes its callback',
+      (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: AppTitleBar(onMenu: () => taps++),
+      ),
+    ));
+    await tester.pump();
+
+    final menu = find.byTooltip('打开书库分类');
+    expect(menu, findsOneWidget);
+    expect(find.byIcon(LucideIcons.menu), findsOneWidget);
+    await tester.tap(menu);
+    expect(taps, 1);
+
+    // Without the callback the left slot falls back to its spacer.
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: AppTitleBar())),
+    );
+    await tester.pump();
+    expect(find.byTooltip('打开书库分类'), findsNothing);
+    expect(find.byIcon(LucideIcons.menu), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

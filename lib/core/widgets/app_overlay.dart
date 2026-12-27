@@ -1,19 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/theme/layout_metrics.dart';
+import 'package:rbwa/core/widgets/app_focus_ring.dart';
 
 /// Shared shells for every modal surface (dialogs, bottom sheets, menus).
 ///
-/// The library page is built from two rounded floating panels; Material's
-/// stock `AlertDialog` / `showModalBottomSheet` / `PopupMenu` use different
-/// radii, elevations and paddings, so they read as a different product
-/// bolted on. Everything here reuses the panel tokens
-/// ([Golden.radiusPanel], [Golden.panelShadow], the Fibonacci spacing ladder)
-/// so a confirmation dialog looks like it belongs to the shelf.
+/// Material's stock `AlertDialog` / `showModalBottomSheet` / `PopupMenu` use
+/// different radii, elevations and paddings, so they read as a different
+/// product bolted on. Everything here reuses the skin's panel tokens
+/// ([SkinSpec.panelRadius], [SkinSpec.panelShadow], the Fibonacci spacing
+/// ladder), falling back to the unified 16px panel radius and no shadow when
+/// the theme carries no [SkinSpec], so a confirmation dialog looks like it
+/// belongs to the shelf.
 ///
-/// Text treatment matches the library header: **serif** titles, plain
-/// body text, and a `labelSmall`-sized hint line.
+/// Text treatment follows the skin's title face (the editorial skin uses
+/// `ZhiYueSerif`, the others stay sans), with plain body text and a
+/// `labelSmall`-sized hint line.
 
 /// The surface colour of an overlay: the same panel fill used by the library.
 Color appOverlayColor(BuildContext context) =>
@@ -23,9 +27,30 @@ Color appOverlayColor(BuildContext context) =>
 Color appOverlayBorder(BuildContext context) =>
     Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.6);
 
-/// A modal dialog matching the floating-panel language.
+/// Focus-ring radius for an [AppDialogAction], matching the shape the active
+/// button theme gives that button. Falls back to the pill / medium radius
+/// tokens when the theme carries no explicit shape.
+BorderRadius _actionFocusRadius(BuildContext context, {required bool primary}) {
+  final theme = Theme.of(context);
+  final spec = theme.extension<SkinSpec>();
+  final shape = primary
+      ? theme.filledButtonTheme.style?.shape?.resolve(<WidgetState>{})
+      : theme.textButtonTheme.style?.shape?.resolve(<WidgetState>{});
+  if (shape is StadiumBorder) {
+    return BorderRadius.circular(999);
+  }
+  if (shape is RoundedRectangleBorder) {
+    final radius = shape.borderRadius;
+    if (radius is BorderRadius) return radius;
+  }
+  return primary
+      ? BorderRadius.circular(999)
+      : BorderRadius.circular(spec?.radiusMedium ?? 10);
+}
+
+/// A modal dialog matching the unified panel language.
 ///
-/// Layout: serif title, optional subtitle, body, then a right-aligned action
+/// Layout: title, optional subtitle, body, then a right-aligned action
 /// row. Width is capped at 420dp and inset by [Golden.s34] so it never
 /// touches the screen edge on a tablet.
 class AppDialog extends StatelessWidget {
@@ -52,6 +77,7 @@ class AppDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final spec = theme.extension<SkinSpec>();
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -65,9 +91,11 @@ class AppDialog extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: appOverlayColor(context),
-            borderRadius: BorderRadius.circular(Golden.radiusPanel),
+            borderRadius: BorderRadius.circular(
+              spec?.panelRadius ?? 16,
+            ),
             border: Border.all(color: appOverlayBorder(context)),
-            boxShadow: Golden.panelShadow(theme.brightness),
+            boxShadow: spec?.panelShadow ?? const <BoxShadow>[],
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -90,9 +118,11 @@ class AppDialog extends StatelessWidget {
                       child: Text(
                         title,
                         style: theme.textTheme.titleMedium?.copyWith(
-                          fontFamily: 'serif',
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.3,
+                          fontWeight: spec?.serifTitles == true
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          letterSpacing:
+                              spec?.serifTitles == true ? null : 0.3,
                         ),
                       ),
                     ),
@@ -131,8 +161,8 @@ class AppDialog extends StatelessWidget {
   }
 }
 
-/// Text action for [AppDialog] (and sheet footers), pill-shaped to match the
-/// library's filter chips.
+/// Text action for [AppDialog] (and sheet footers); its shape comes from the
+/// active button theme.
 class AppDialogAction extends StatelessWidget {
   const AppDialogAction({
     super.key,
@@ -155,36 +185,40 @@ class AppDialogAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     if (primary) {
-      return FilledButton(
+      return AppFocusRing(
+        borderRadius: _actionFocusRadius(context, primary: true),
+        child: FilledButton(
+          onPressed: onPressed,
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(
+              horizontal: Golden.s21,
+              vertical: Golden.s13,
+            ),
+          ),
+          child: Text(label),
+        ),
+      );
+    }
+    return AppFocusRing(
+      borderRadius: _actionFocusRadius(context, primary: false),
+      child: TextButton(
         onPressed: onPressed,
-        style: FilledButton.styleFrom(
-          shape: const StadiumBorder(),
+        style: TextButton.styleFrom(
+          foregroundColor: destructive ? scheme.error : scheme.onSurfaceVariant,
           padding: const EdgeInsets.symmetric(
             horizontal: Golden.s21,
             vertical: Golden.s13,
           ),
         ),
         child: Text(label),
-      );
-    }
-    return TextButton(
-      onPressed: onPressed,
-      style: TextButton.styleFrom(
-        foregroundColor: destructive ? scheme.error : scheme.onSurfaceVariant,
-        shape: const StadiumBorder(),
-        padding: const EdgeInsets.symmetric(
-          horizontal: Golden.s21,
-          vertical: Golden.s13,
-        ),
       ),
-      child: Text(label),
     );
   }
 }
 
-/// A bottom sheet matching the floating-panel language.
+/// A bottom sheet matching the unified panel language.
 ///
-/// Rounded top corners, a grab handle, a serif title row and an optional
+/// Rounded top corners, a grab handle, a title row and an optional
 /// trailing close button. Content is padded by [_pad] and scrolls when tall.
 class AppSheet extends StatelessWidget {
   const AppSheet({
@@ -206,14 +240,16 @@ class AppSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final spec = theme.extension<SkinSpec>();
 
     return DecoratedBox(
       decoration: BoxDecoration(
         color: appOverlayColor(context),
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(Golden.radiusPanel),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(spec?.panelRadius ?? 16),
         ),
         border: Border.all(color: appOverlayBorder(context)),
+        boxShadow: spec?.panelShadow ?? const <BoxShadow>[],
       ),
       child: SafeArea(
         top: false,
@@ -248,8 +284,9 @@ class AppSheet extends StatelessWidget {
                           Text(
                             title!,
                             style: theme.textTheme.titleSmall?.copyWith(
-                              fontFamily: 'serif',
-                              fontWeight: FontWeight.w600,
+                              fontWeight: spec?.serifTitles == true
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
                             ),
                           ),
                           if (subtitle != null)
@@ -323,48 +360,52 @@ class AppSheetItem extends StatelessWidget {
         : selected
             ? scheme.primary
             : null;
+    final radius = BorderRadius.circular(999);
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1),
-      child: Material(
-        color: selected
-            ? scheme.primaryContainer.withValues(alpha: 0.55)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(999),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: Golden.s13,
-              vertical: Golden.s13,
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  icon,
-                  size: 20,
-                  color: color ?? scheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: Golden.s13),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: color ?? scheme.onSurface,
+      child: AppFocusRing(
+        borderRadius: radius,
+        child: Material(
+          color: selected
+              ? scheme.primaryContainer.withValues(alpha: 0.55)
+              : Colors.transparent,
+          borderRadius: radius,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Golden.s13,
+                vertical: Golden.s13,
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    icon,
+                    size: 20,
+                    color: color ?? scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: Golden.s13),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: color ?? scheme.onSurface,
+                      ),
                     ),
                   ),
-                ),
-                if (trailing != null)
-                  Text(
-                    trailing!,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
+                  if (trailing != null)
+                    Text(
+                      trailing!,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -379,6 +420,7 @@ Future<T?> showAppSheet<T>(
   String? title,
   String? subtitle,
   required List<Widget> children,
+  bool showClose = false,
 }) {
   return showModalBottomSheet<T>(
     context: context,
@@ -389,6 +431,7 @@ Future<T?> showAppSheet<T>(
     builder: (ctx) => AppSheet(
       title: title,
       subtitle: subtitle,
+      showClose: showClose,
       children: children,
     ),
   );

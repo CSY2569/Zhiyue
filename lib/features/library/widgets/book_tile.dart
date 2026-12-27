@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/theme/layout_metrics.dart';
 import 'package:rbwa/core/widgets/app_overlay.dart';
 import 'package:rbwa/features/search/providers/search_providers.dart';
@@ -187,11 +188,25 @@ class _Card extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    final spec = theme.extension<SkinSpec>();
+    // Every skin shares one card: 6px cover radius, 12px card radius, a
+    // hairline border and the soft card / cover shadows.
+    final coverRadius = BorderRadius.circular(spec?.radiusSmall ?? 6);
+    final cardRadius = BorderRadius.circular(spec?.cardRadius ?? 12);
+    final coverShadow = spec?.coverShadow ??
+        [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.16),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ];
+
+    final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Cover: no card chrome at all -- the artwork is the object. Only a
-        // rounded clip and a whisper of shadow so it lifts off the panel.
+        // Cover: the artwork lifts off the card with the shared cover shadow
+        // and its 6px radius, whichever skin is active.
         //
         // `AspectRatio` (not `Expanded`) is what guarantees one size across
         // the shelf: the cover's height is derived from its WIDTH and the √2
@@ -206,19 +221,13 @@ class _Card extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 Positioned.fill(
-                  child: DecoratedBox(
+                  child: Container(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(6),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.16),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
+                      borderRadius: coverRadius,
+                      boxShadow: coverShadow,
                     ),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: coverRadius,
                       child: _Cover(book: book, theme: theme),
                     ),
                   ),
@@ -243,7 +252,7 @@ class _Card extends StatelessWidget {
                                 : LucideIcons.heart,
                             size: 20,
                             color: book.favorite
-                                ? const Color(0xFFE05B6C)
+                                ? theme.colorScheme.primary
                                 : Colors.white,
                             shadows: book.favorite
                                 ? null
@@ -285,13 +294,13 @@ class _Card extends StatelessWidget {
           ),
         ),
         // Text block: whatever height the cover leaves in the cell. The cell
-        // extent reserves exactly [Golden.textBlockHeight], so this is that
-        // height in practice; the extra slack absorbs font metrics.
+        // extent reserves the card padding, the cover and this block; the
+        // extra slack absorbs font metrics.
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 9),
+              const SizedBox(height: Golden.bookCardTitleGap),
               // Title reserves exactly two lines whether or not it uses them,
               // so the meta line sits at the same baseline on every card
               // (a Spacer pushed it to the bottom on one-line titles and
@@ -306,15 +315,16 @@ class _Card extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      fontFamily: 'serif',
-                      fontStyle: FontStyle.italic,
+                      // Card titles are content, not display headings: all
+                      // skins keep them in the body sans so they stay legible
+                      // under the cover whatever the skin's title treatment.
                       height: 1.25,
                       color: theme.colorScheme.onSurface,
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: Golden.bookCardMetaGap),
               Text(
                 _metaLine(),
                 maxLines: 1,
@@ -328,6 +338,25 @@ class _Card extends StatelessWidget {
           ),
         ),
       ],
+    );
+
+    return Container(
+      key: const Key('book-card'),
+      padding: const EdgeInsets.all(Golden.bookCardPadding),
+      decoration: BoxDecoration(
+        color: spec?.cardColor ?? theme.colorScheme.surfaceContainerHighest,
+        borderRadius: cardRadius,
+        boxShadow: spec?.cardShadow ?? const [],
+      ),
+      // The hairline is painted over the card so its 1px border does not eat
+      // into the 10px padding (the cover is exactly cardWidth - 20 wide).
+      foregroundDecoration: BoxDecoration(
+        borderRadius: cardRadius,
+        border: Border.all(
+          color: spec?.hairline ?? theme.colorScheme.outlineVariant,
+        ),
+      ),
+      child: content,
     );
   }
 
@@ -370,6 +399,7 @@ class _Cover extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final radius = theme.extension<SkinSpec>()?.radiusSmall ?? 6;
     // Highlight the badge while the background full-text index build runs.
     final indexing =
         ref.watch(searchIndexStatusProvider.select((m) => m[book.id])) ==
@@ -418,7 +448,7 @@ class _Cover extends ConsumerWidget {
             ),
             decoration: BoxDecoration(
               color: theme.colorScheme.tertiaryContainer,
-              borderRadius: BorderRadius.circular(Golden.radiusSmall),
+              borderRadius: BorderRadius.circular(radius),
             ),
             child: Text(
               '索引中',

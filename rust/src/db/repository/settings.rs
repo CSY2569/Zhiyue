@@ -25,6 +25,23 @@ pub fn get_raw(conn: &Connection, key: &str) -> Option<String> {
     .ok()
 }
 
+/// Strict variant of [get_raw]: only an absent key maps to `Ok(None)`; any
+/// other query failure (for example a missing/corrupt table) is an error.
+///
+/// Callers that must distinguish "no stored value" from "could not read the
+/// value" use this instead of [get_raw], which collapses both to `None`.
+pub fn get_raw_strict(conn: &Connection, key: &str) -> AppResult<Option<String>> {
+    match conn.query_row(
+        "SELECT value FROM settings WHERE key = ?1",
+        params![key],
+        |row| row.get::<_, String>(0),
+    ) {
+        Ok(value) => Ok(Some(value)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
 /// Upsert a raw value.
 pub fn set_raw(conn: &Connection, key: &str, value: &str) -> AppResult<()> {
     conn.execute(
@@ -99,5 +116,23 @@ mod tests {
         set_raw(&conn, "bad", "{not json").unwrap();
         assert!(get_json::<Config>(&conn, "bad").is_none());
         assert!(get_json::<Config>(&conn, "absent").is_none());
+    }
+
+    #[test]
+    fn get_raw_strict_distinguishes_absence_value_and_read_failure() {
+        let conn = conn();
+        // Absent key: Ok(None), not an error.
+        assert_eq!(get_raw_strict(&conn, "missing").unwrap(), None);
+
+        // Present key: Ok(Some(value)).
+        set_raw(&conn, "k", "v1").unwrap();
+        assert_eq!(get_raw_strict(&conn, "k").unwrap().as_deref(), Some("v1"));
+
+        // Broken settings table: the strict read surfaces the SQLite error,
+        // while the legacy read still collapses it to None (existing callers
+        // keep their fallback semantics).
+        conn.execute_batch("DROP TABLE settings").unwrap();
+        assert!(get_raw_strict(&conn, "k").is_err());
+        assert!(get_raw(&conn, "k").is_none());
     }
 }

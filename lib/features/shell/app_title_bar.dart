@@ -3,6 +3,7 @@ import 'package:lucide_flutter/lucide_flutter.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'package:rbwa/core/navigation.dart';
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/router/app_router.dart';
 import 'package:rbwa/platform/platform_host.dart';
 
@@ -21,7 +22,13 @@ import 'package:rbwa/platform/platform_host.dart';
 /// `context.go()` (no GoRouterState is available); it uses the [appRouter]
 /// singleton directly.
 class AppTitleBar extends StatelessWidget {
-  const AppTitleBar({super.key, this.title = '智阅', this.showBack = false});
+  const AppTitleBar({
+    super.key,
+    this.title = '智阅',
+    this.showBack = false,
+    this.onMenu,
+    this.menuTooltip = '打开书库分类',
+  });
 
   /// Centered title text (book name in reader mode, app name otherwise).
   final String title;
@@ -29,42 +36,69 @@ class AppTitleBar extends StatelessWidget {
   /// Whether to show the "back to library" button (reader mode).
   final bool showBack;
 
+  /// Opens the library's category drawer on compact widths.
+  final VoidCallback? onMenu;
+
+  /// Tooltip for the [onMenu] entry.
+  final String menuTooltip;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final spec = theme.extension<SkinSpec>();
+    final scheme = theme.colorScheme;
+    final surface = scheme.surfaceContainerLow;
+    final ruleColor = spec?.hairline ?? scheme.outlineVariant;
     // Android draws its own system status bar; a 40px fake title bar with
     // minimize/maximize/close would be wrong there. Keep only a back
-    // affordance when the route has a parent.
+    // affordance when the route has a parent, and the library menu when the
+    // compact drawer has an entry point.
     if (PlatformHost.current.touch) {
-      if (!showBack) return const SizedBox.shrink();
+      if (!showBack && onMenu == null) return const SizedBox.shrink();
       return SafeArea(
         bottom: false,
         child: Container(
           height: 44,
-          color: theme.colorScheme.surface,
+          decoration: BoxDecoration(
+            color: surface,
+            border: Border(bottom: BorderSide(color: ruleColor)),
+          ),
           child: Row(
             children: [
-              IconButton(
-                icon: const Icon(LucideIcons.arrowLeft, size: 20),
-                tooltip: '返回书库',
-                onPressed: () => navigateBack(appRouter),
-              ),
+              if (showBack)
+                IconButton(
+                  icon: const Icon(LucideIcons.arrowLeft, size: 20),
+                  tooltip: '返回书库',
+                  onPressed: () => navigateBack(appRouter),
+                )
+              else
+                IconButton(
+                  icon: const Icon(LucideIcons.menu, size: 20),
+                  tooltip: menuTooltip,
+                  onPressed: onMenu,
+                ),
               Expanded(
-                child: Text(
-                  title,
-                  style: theme.textTheme.titleSmall,
-                  overflow: TextOverflow.ellipsis,
+                child: Center(
+                  child: Text(
+                    title,
+                    style: theme.textTheme.titleSmall,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 48),
             ],
           ),
         ),
       );
     }
     return Container(
+      key: const Key('title-bar'),
       height: 40,
-      color: theme.colorScheme.surface,
+      decoration: BoxDecoration(
+        color: surface,
+        border: Border(bottom: BorderSide(color: ruleColor)),
+      ),
       child: Row(
         children: [
           if (showBack)
@@ -72,6 +106,12 @@ class AppTitleBar extends StatelessWidget {
               icon: const Icon(LucideIcons.arrowLeft, size: 20),
               tooltip: '返回书库',
               onPressed: () => navigateBack(appRouter),
+            )
+          else if (onMenu != null)
+            IconButton(
+              icon: const Icon(LucideIcons.menu, size: 20),
+              tooltip: menuTooltip,
+              onPressed: onMenu,
             )
           else
             const SizedBox(width: 8),

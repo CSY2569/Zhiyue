@@ -106,7 +106,12 @@ void main() {
         tester.getRect(find.byKey(const Key('book-cover')).at(i)),
     ];
     expect(rects[0].size, rects[1].size);
-    expect(rects[0].height, rects[0].width / Golden.coverRatio);
+    // The cover sits inside the card's 10px padding on each side.
+    final cardWidth =
+        tester.getSize(find.byKey(const Key('book-card')).first).width;
+    final inner = cardWidth - 20;
+    expect(rects[0].width, closeTo(inner, 0.5));
+    expect(rects[0].height, closeTo(inner / Golden.coverRatio, 0.5));
     // No overflow from the fixed text block.
     expect(tester.takeException(), isNull);
   });
@@ -127,7 +132,7 @@ void main() {
     await tester.pumpAndSettle();
     final long = tester.getRect(find.byKey(const Key('book-cover')));
 
-    expect(short.size.width, closeTo(width, 0.5));
+    expect(short.size.width, closeTo(width - 20, 0.5));
     expect(short.size.height, closeTo(long.size.height, 0.5));
     expect(short.size.width, closeTo(long.size.width, 0.5));
     expect(tester.takeException(), isNull);

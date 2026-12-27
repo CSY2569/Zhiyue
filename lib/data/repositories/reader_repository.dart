@@ -16,6 +16,17 @@ class ReaderRepository {
   Future<rust.OpenBookResult> openBook(String storedPath) =>
       rust.openBook(storedPath: storedPath);
 
+  /// Close the reader's document, freeing the Rust-side handle and decoded
+  /// image. Path-guarded on the Rust side: a no-op when another book is
+  /// already active (a late reader-exit close must not drop the new book).
+  Future<void> closeBook(String storedPath) =>
+      rust.closeBook(storedPath: storedPath);
+
+  /// Release the resident OCR engines (reader exit / system memory pressure),
+  /// freeing the ONNX sessions and model weights. The next scan reloads
+  /// lazily; a running whole-book translation keeps its engine.
+  Future<bool> releaseOcrEngine() => rust.releaseOcrEngine();
+
   /// Render a page (0-indexed) to RGBA pixels for texture display.
   Future<rust.PageRenderResult> renderPage(
     int bookId,
@@ -78,6 +89,14 @@ class ReaderRepository {
   /// Load the saved reading position for a book.
   Future<ReadingProgress?> getProgress(int bookId) =>
       rust.getProgress(bookId: bookId);
+
+  /// Restore saved progress for the current display scale, converting a
+  /// legacy zoom value once. The reader must never use getProgress for zoom.
+  Future<rust.RestoreProgressResult> restoreProgress(
+    int bookId,
+    double scaleFactor,
+  ) =>
+      rust.restoreProgress(bookId: bookId, scaleFactor: scaleFactor);
 
   /// Save the reading position (upsert).
   Future<int> saveProgress(int bookId, int page, double zoom, String viewMode) =>

@@ -8,7 +8,9 @@ publish = false
 
 [lib]
 name = "rbwa_core"
-crate-type = ["cdylib", "staticlib", "rlib"]
+# cdylib: the Flutter-loaded shared library; rlib: the integration tests.
+# staticlib had no consumer (no iOS line) and only duplicated build artifacts.
+crate-type = ["cdylib", "rlib"]
 
 # ---------------------------------------------------------------------------
 # Dependency strategy
@@ -41,11 +43,10 @@ pdfium-render = { version = "0.9", features = ["image_latest", "thread_safe"], o
 # AI client - OpenAI-compatible streaming + vision (M4).
 # Transport is a hand-written reqwest SSE client (TECH_ROADMAP fallback:
 # async-openai's request types serialize fields providers reject, e.g.
-# `image_url.detail: null`), so only reqwest is needed. `blocking` serves the
-# translation-engine installer (uv comes from the PyPI simple index, so its
-# wheel is unpacked with the zip crate).
-reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls", "blocking"], optional = true }
-zip = { version = "2", default-features = false, features = ["deflate"], optional = true }
+# `image_url.detail: null`), so only reqwest is needed. The `blocking` feature
+# and the `zip` crate served the retired in-app engine installer (v1 ships the
+# engine bundled; see translate/engine.rs) and were removed as dead weight.
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"], optional = true }
 
 # Image processing - thumbnails (M2)
 image = { version = "0.25", optional = true }
@@ -93,7 +94,7 @@ pdf = [
 ]
 # M4: AI streaming client (hand-written reqwest SSE). Vision screenshots are
 # sent as base64 data URLs, so no image-decoding dependency is needed here.
-ai = ["dep:reqwest", "dep:zip"]
+ai = ["dep:reqwest"]
 # M5: local full-page OCR engine (rapidocr-core + onnxruntime). Without it
 # the OCR api layer falls back to an explicit "models not installed" error.
 ocr = ["dep:rapidocr-core", "dep:image"]

@@ -6,6 +6,8 @@ import 'package:flutter/services.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
+
 import 'screenshot_provider.dart';
 
 /// Full-window overlay for free screenshots (所选即所得): a dim mask with a
@@ -223,14 +225,16 @@ class _PreviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final spec = theme.extension<SkinSpec>();
 
     return ColoredBox(
       color: Colors.black.withValues(alpha: 0.35),
       child: Center(
         child: Material(
+          key: const Key('screenshot-preview-card'),
           color: theme.colorScheme.surfaceContainerHigh,
           elevation: 6,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(spec?.radiusMedium ?? 12),
           child: Padding(
             padding: const EdgeInsets.all(20),
             child: ConstrainedBox(

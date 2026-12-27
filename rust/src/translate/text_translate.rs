@@ -293,13 +293,21 @@ async fn translate_page_inner(
 
     // Extract (text layer or local OCR) — no network.
     let book = load_book_row(book_id)?;
-    let pages = crate::translate::flat_ocr::build_page_blocks(
-        &book.stored_path,
-        book_id,
-        &[page],
-        &ocr_mode_for(&config),
-        &mut |_, _, _| {},
-    )?;
+    let stored_path = book.stored_path.clone();
+    let ocr_mode = ocr_mode_for(&config);
+    // pdfium extraction / local OCR is sync CPU work: keep it off the async
+    // worker so streaming and progress events are not starved.
+    let pages = tokio::task::spawn_blocking(move || {
+        crate::translate::flat_ocr::build_page_blocks(
+            &stored_path,
+            book_id,
+            &[page],
+            &ocr_mode,
+            &mut |_, _, _| {},
+        )
+    })
+    .await
+    .map_err(|e| AppError::Internal(format!("文本块提取任务失败: {e}")))??;
     let flat = pages
         .into_iter()
         .next()

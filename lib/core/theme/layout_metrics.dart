@@ -1,52 +1,43 @@
-/// Golden-ratio layout metrics.
+/// Layout metrics and helpers.
 ///
 /// Why a token file instead of scattered numbers: the library used to carry
 /// arbitrary values (220px rail, 180px cards, 12px gaps, 3:4.4 covers) that
 /// were each reasonable but did not relate to one another. Proportions that
-/// share one ratio read as "designed" even when nobody can name the ratio.
+/// share one derivation read as "designed" even when nobody can name it.
 ///
-/// Two different ratios are used, each where it is actually correct:
+/// The tokens:
 ///
 ///  * **√2 (1.414…)** for the *object* -- a book cover is a sheet of A-series
 ///    paper folded in half (A5 = 148×210mm, 32开 = 130×184mm, both ≈1:1.42),
-///    so its proportion is √2 rather than φ. Using φ made the covers ~9%
-///    taller than any real book, which is why they read as "posters".
-///  * **φ (1.618…)** for the *layout* -- the navigation rail is a φ⁴
-///    subdivision of the window, and the header is a φ multiple of the icon
-///    row.
+///    so its proportion is √2 rather than the golden ratio. A golden-ratio
+///    cover made books ~9% taller than any real one, which is why they read
+///    as "posters".
 ///  * **Fibonacci spacing** (8, 13, 21, 34, 55, 89) for *rhythm* -- each step
-///    is ≈ φ× the previous, so gaps feel consistently related instead of
+///    is ≈1.6× the previous, so gaps feel consistently related instead of
 ///    being independent pixel choices.
+///  * **Fixed design-system sizes** for the docked rail and window bar. The
+///    golden ratio is NOT used for layout math any more; the old φ / φ² / φ⁴
+///    subdivision constants were removed.
 ///
 /// The grid keeps one card size (~184dp) at every window width by solving the
 /// column count from the available width, so widening the window adds columns
 /// instead of inflating cards. That is what makes the shelf read as a shelf.
 library;
 
-import 'package:flutter/material.dart'
-    show Brightness, BoxShadow, Colors, Offset, ThemeData;
+import 'package:flutter/material.dart' show ThemeData;
 
-/// Golden-ratio layout constants and helpers.
+/// Layout constants and helpers.
 abstract final class Golden {
-  /// The golden ratio.
-  static const double phi = 1.6180339887498949;
-
-  /// φ² ≈ 2.618.
-  static const double phi2 = 2.6180339887498949;
-
-  /// φ⁴ ≈ 6.854 -- used to derive the rail from the window width.
-  static const double phi4 = 6.854101966249685;
-
   // ---------------------------------------------------------------------
   // Spacing scale.
   //
   // s4 is the 4dp device-grid unit (hairlines, insets); from s8 up the steps
-  // are genuine Fibonacci numbers, so each is ≈ φ× the previous and the
+  // are genuine Fibonacci numbers, so each is ≈1.6× the previous and the
   // rhythm holds. Do not insert arbitrary values between them -- 5, 13, 21,
   // 34... is what makes the gaps feel related rather than hand-picked.
   // ---------------------------------------------------------------------
 
-  /// 4dp device-grid unit (not part of the φ ladder).
+  /// 4dp device-grid unit (not part of the Fibonacci ladder).
   static const double s4 = 4;
   static const double s8 = 8;
   static const double s13 = 13;
@@ -74,23 +65,15 @@ abstract final class Golden {
   static const double titleFontSize = 14;
   static const double metaFontSize = 11;
 
-  /// Height of the title (two lines) + meta line block under a cover.
-  ///
-  /// Fixed on purpose: with a flexible block, a one-line title left the cover
-  /// ~18dp taller than a two-line title in the same row, so covers looked
-  /// different sizes. [textScale] keeps this honest under accessibility font
-  /// scaling (the grid passes the same value, so the cell always matches).
-  ///
-  /// [slack] absorbs the font's ascent/descent overshoot: `height: 1.25`
-  /// multiplies the font size but the rendered line box still includes
-  /// leading that can push the last line a fraction past the computed box
-  /// (observed as a 0.98px overflow on a tablet at 1.0 text scale).
-  static double textBlockHeight({double textScale = 1.0, double slack = 2.0}) =>
-      9 +
-      titleLineHeight(null, textScale) * 2 +
-      3 +
-      metaFontSize * 1.2 * textScale +
-      slack;
+  /// Book cards are padded on all sides; the cover width is the card width
+  /// minus this padding on both sides.
+  static const double bookCardPadding = 10;
+
+  /// Gap between the cover and the two-line title slot inside a card.
+  static const double bookCardTitleGap = 4;
+
+  /// Gap between the two-line title slot and the meta line inside a card.
+  static const double bookCardMetaGap = 2;
 
   /// Height of ONE title line at 1.25 leading.
   static double titleLineHeight(ThemeData? theme, double textScale) {
@@ -98,30 +81,7 @@ abstract final class Golden {
     return size * 1.25 * textScale;
   }
 
-  /// Page header height: 64 = 40 × φ.
-  static const double headerHeight = 64;
-
-  /// Corner radii on the phi ladder: 8 / 13 / 18.
-  ///
-  /// [radiusPanel] is the floating-panel / overlay radius: dialogs, bottom
-  /// sheets and menus all use it so popups read as the same material as the
-  /// library's two panels.
-  static const double radiusSmall = 8;
-  static const double radiusMedium = 13;
-  static const double radiusPanel = 18;
-
-  /// Soft shadow shared by every raised surface (panels, dialogs, sheets).
-  static List<BoxShadow> panelShadow(Brightness brightness) => [
-        BoxShadow(
-          color: Colors.black.withValues(
-            alpha: brightness == Brightness.dark ? 0.42 : 0.14,
-          ),
-          blurRadius: 22,
-          offset: const Offset(0, 6),
-        ),
-      ];
-
-  /// Default nav rail width: 128 × φ ≈ 207, rounded to 208.
+  /// Default docked nav rail width (fixed by the unified design system).
   static const double railDefaultWidth = 208;
 
   /// Ideal card width. Tuned so a **landscape tablet** (the common 10-11"
@@ -143,13 +103,6 @@ abstract final class Golden {
   /// single 318dp card, which is far worse than a slightly narrow one.
   static const double minCardWidth = 140;
   static const double maxCardWidth = 216;
-
-  /// Rail width for a given window: one φ⁴ subdivision of the width, held
-  /// inside [208, 264] so it stays a nav rail rather than a panel.
-  static double railWidthFor(double viewportWidth) {
-    if (viewportWidth <= 0) return railDefaultWidth;
-    return (viewportWidth / phi4).clamp(railDefaultWidth, 264.0);
-  }
 
   /// Grid columns and exact card width for [availableWidth] (already minus
   /// page padding).
@@ -184,11 +137,27 @@ abstract final class Golden {
     return (columns: columns, cardWidth: cardWidth);
   }
 
-  /// Total cell height for a card of [cardWidth]: cover + text block.
-  static double cellHeightFor(double cardWidth, {double textScale = 1.0}) =>
-      cardWidth / coverRatio + textBlockHeight(textScale: textScale);
-
-  /// Horizontal page padding: generous on desktop, tighter on phones.
-  static double pagePaddingFor(double width) =>
-      width < 700 ? s13 : s34;
+  /// Total cell height for a card of [cardWidth]: card padding + cover
+  /// (narrowed by the padding) + title gap + two title lines + meta gap +
+  /// meta line.
+  ///
+  /// The two-line title slot is fixed on purpose: with a flexible block, a
+  /// one-line title left the cover ~18dp taller than a two-line title in the
+  /// same row, so covers looked different sizes. [textScale] keeps this
+  /// honest under accessibility font scaling (the grid passes the same
+  /// value, so the cell always matches). The 2dp slack absorbs the font's
+  /// ascent/descent overshoot: `height: 1.25` multiplies the font size but
+  /// the rendered line box still includes leading that can push the last
+  /// line a fraction past the computed box (observed as a 0.98px overflow
+  /// on a tablet at 1.0 text scale).
+  static double cellHeightFor(double cardWidth, {double textScale = 1.0}) {
+    final inner = (cardWidth - bookCardPadding * 2).clamp(0.0, double.infinity);
+    return bookCardPadding * 2 +
+        inner / coverRatio +
+        bookCardTitleGap +
+        titleLineHeight(null, textScale) * 2 +
+        bookCardMetaGap +
+        metaFontSize * 1.2 * textScale +
+        2.0; // font-metric slack
+  }
 }

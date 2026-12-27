@@ -5,6 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rbwa/core/haptics.dart';
 import 'package:rbwa/data/repositories/library_repository.dart';
 import 'package:rbwa/data/repositories/reader_repository.dart';
+import 'package:rbwa/features/reader/providers/display_calibration.dart';
+import 'package:rbwa/features/reader/zoom_levels.dart';
+import 'package:rbwa/platform/platform_host.dart';
 import 'package:rbwa/src/rust/models/book.dart';
 import 'package:rbwa/src/rust/models/progress.dart';
 
@@ -17,21 +20,25 @@ class ViewerState {
   final Book? book;
   final int pageCount;
   final int currentPage; // 1-indexed for display; 0-indexed internally
-  final double zoom; // 0.3–4.0, default 1.2
+  final double zoom; // 0.1–4.0, default 1.0 (100% = actual printed size)
   final ViewMode mode;
   final bool loading;
   final String? error;
   final SidebarType? openSidebar;
+  /// Whether the current page should keep fitting the reading width. Set for a
+  /// new book on a touch platform; cleared by a manual zoom or a mode switch.
+  final bool fitToWidth;
 
   const ViewerState({
     this.book,
     this.pageCount = 0,
     this.currentPage = 1,
-    this.zoom = 1.2,
+    this.zoom = kDefaultReaderZoom,
     this.mode = ViewMode.single,
     this.loading = true,
     this.error,
     this.openSidebar,
+    this.fitToWidth = false,
   });
 
   ViewerState copyWith({
@@ -43,6 +50,7 @@ class ViewerState {
     bool? loading,
     String? error,
     SidebarType? openSidebar,
+    bool? fitToWidth,
     bool clearSidebar = false,
   }) {
     return ViewerState(
@@ -54,6 +62,7 @@ class ViewerState {
       loading: loading ?? this.loading,
       error: error ?? this.error,
       openSidebar: clearSidebar ? null : (openSidebar ?? this.openSidebar),
+      fitToWidth: fitToWidth ?? this.fitToWidth,
     );
   }
 }
@@ -82,6 +91,11 @@ class ViewerNotifier extends StateNotifier<ViewerState> {
   /// search jump target (M6, 3.5.2).
   Future<void> openBook(int bookId, {int? jumpPage}) async {
     final seq = ++_openSeq;
+    // A save scheduled for the previous book must not fire after this open
+    // starts: if the restore below fails, the error state still holds a book,
+    // and the timer would write that book's default zoom over its saved row.
+    _saveDebounce?.cancel();
+    _saveDebounce = null;
     state = const ViewerState().copyWith(loading: true);
     try {
       final book = await _libraryRepo.getBook(bookId);
@@ -110,8 +124,28 @@ class ViewerNotifier extends StateNotifier<ViewerState> {
       }
       final pageCount = result.pageCount;
 
-      // Restore saved progress (a search jump wins over it).
-      final progress = await _readerRepo.getProgress(bookId);
+      // Restore saved progress for the current display calibration. The
+      // repository converts a legacy zoom once and never exposes the raw
+      // stored value to the reader; a conversion error must abort the open
+      // instead of showing a wrong zoom.
+      final calibration = _ref.read(displayCalibrationProvider.notifier);
+      await calibration.prepareForReader();
+      if (seq != _openSeq) return;
+      final restored = await _readerRepo.restoreProgress(
+        bookId,
+        _ref.read(displayCalibrationProvider).k,
+      );
+      if (seq != _openSeq) return;
+      if (restored.error != null) {
+        state = ViewerState(
+          book: book,
+          pageCount: pageCount,
+          loading: false,
+          error: '恢复阅读进度失败：${restored.error}',
+        );
+        return;
+      }
+      final progress = restored.progress;
       if (seq != _openSeq) return;
       final requested = jumpPage ?? progress?.page ?? 1;
       state = ViewerState(
@@ -122,9 +156,11 @@ class ViewerNotifier extends StateNotifier<ViewerState> {
         currentPage: pageCount > 0
             ? requested.clamp(1, pageCount)
             : 1,
-        zoom: progress?.zoom ?? 1.2,
+        zoom: progress?.zoom ?? kDefaultReaderZoom,
         mode: progress?.viewMode ?? ViewMode.single,
         loading: false,
+        fitToWidth:
+            PlatformHost.current.touch && progress == null && pageCount > 0,
       );
       if (jumpPage != null) {
         // A jump is a real position change: persist it like a page flip.
@@ -140,14 +176,23 @@ class ViewerNotifier extends StateNotifier<ViewerState> {
   }
 
   void setZoom(double z) {
-    final clamped = z.clamp(0.3, 4.0);
-    state = state.copyWith(zoom: clamped);
+    final clamped = z.clamp(kMinReaderZoom, kMaxReaderZoom);
+    state = state.copyWith(zoom: clamped, fitToWidth: false);
     _scheduleSave();
   }
 
-  void zoomIn() => setZoom(state.zoom + 0.1);
-  void zoomOut() => setZoom(state.zoom - 0.1);
-  void resetZoom() => setZoom(1.2);
+  /// Applies a computed width-fit without counting as a manual zoom and
+  /// without scheduling a progress write.
+  void applyFitWidth(double z) {
+    if (!state.fitToWidth) return;
+    final clamped = z.clamp(kMinReaderZoom, kMaxReaderZoom).toDouble();
+    if ((state.zoom - clamped).abs() < 1e-6) return;
+    state = state.copyWith(zoom: clamped);
+  }
+
+  void zoomIn() => setZoom(state.zoom + kReaderZoomStep);
+  void zoomOut() => setZoom(state.zoom - kReaderZoomStep);
+  void resetZoom() => setZoom(kDefaultReaderZoom);
 
   void setPage(int page) {
     // clamp(1, 0) throws for a 0-page document (lower > upper).
@@ -173,7 +218,10 @@ class ViewerNotifier extends StateNotifier<ViewerState> {
   }
 
   void setMode(ViewMode mode) {
-    state = state.copyWith(mode: mode);
+    state = state.copyWith(
+      mode: mode,
+      fitToWidth: mode == ViewMode.single && state.fitToWidth,
+    );
     _scheduleSave();
   }
 
@@ -192,7 +240,7 @@ class ViewerNotifier extends StateNotifier<ViewerState> {
   }
 
   Future<void> _saveProgress() async {
-    if (state.book == null) return;
+    if (state.book == null || state.loading || state.error != null) return;
     try {
       await _readerRepo.saveProgress(
         state.book!.id,

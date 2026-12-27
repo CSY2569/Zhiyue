@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/widgets/confirm_dialog.dart';
 import 'package:rbwa/core/widgets/empty_state.dart';
 import 'package:rbwa/features/annotation/annotation_icons.dart';
@@ -25,12 +26,22 @@ class NotesRail extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final anns = ref.watch(annotationProvider).valueOrNull ?? const [];
-    final marks = ref.watch(imageMarkProvider).valueOrNull ?? const [];
-    final annVisibility = ref.watch(annotationTypeFilterProvider);
-    final markVisibility = ref.watch(markVisibilityProvider);
-    final hasMarks = marks.isNotEmpty;
-    final empty = anns.isEmpty && marks.isEmpty;
+    // The merged, page-sorted list is derived (and sorted) once per source
+    // or filter change, not on every build. The raw-list watches select
+    // only the emptiness bit, so edits that keep the lists non-empty do not
+    // rebuild the rail shell for the placeholder / clear-bar decisions.
+    final entries = ref.watch(_railEntriesProvider);
+    final hasAnns = ref.watch(
+      annotationProvider.select(
+        (s) => (s.valueOrNull ?? const <TextAnnotation>[]).isNotEmpty,
+      ),
+    );
+    final hasMarks = ref.watch(
+      imageMarkProvider.select(
+        (s) => (s.valueOrNull ?? const <ImageMark>[]).isNotEmpty,
+      ),
+    );
+    final empty = !hasAnns && !hasMarks;
     final width = ref.watch(
       panelLayoutProvider.select((p) => p.annotationsWidth),
     );
@@ -41,21 +52,19 @@ class NotesRail extends ConsumerWidget {
         color: Theme.of(context).colorScheme.surfaceContainerLow,
         child: Column(
           children: [
-            _FilterBar(
-              annVisibility: annVisibility,
-              markVisibility: markVisibility,
-            ),
+            const _FilterBar(),
             Expanded(
               child: empty
                   ? const _EmptyHint()
-                  : ListView(
+                  : ListView.builder(
                       padding: const EdgeInsets.symmetric(vertical: 4),
-                      children: _flatItems(
-                        anns,
-                        marks,
-                        annVisibility,
-                        markVisibility,
-                      ),
+                      itemCount: entries.length,
+                      itemBuilder: (context, index) {
+                        final e = entries[index];
+                        return e.ann != null
+                            ? _AnnotationTile(ann: e.ann!, onJump: onJump)
+                            : _MarkTile(mark: e.mark!, onJump: onJump);
+                      },
                     ),
             ),
             if (hasMarks) const _ClearMarksBar(),
@@ -65,44 +74,54 @@ class NotesRail extends ConsumerWidget {
       ),
     );
   }
-
-  /// Flat list of every visible mark / annotation, in page order (no page
-  /// grouping): each entry carries its page and jumps there on tap.
-  List<Widget> _flatItems(
-    List<TextAnnotation> anns,
-    List<ImageMark> marks,
-    Set<TextAnnotationKind> annVisible,
-    Set<ImageMarkKind> markVisible,
-  ) {
-    final entries = <(int, Widget)>[];
-    for (final ann in anns) {
-      if (!annVisible.contains(ann.kind)) continue;
-      entries.add((ann.page, _AnnotationTile(ann: ann, onJump: onJump)));
-    }
-    for (final m in marks) {
-      if (!markVisible.contains(m.kind)) continue;
-      entries.add((m.page, _MarkTile(mark: m, onJump: onJump)));
-    }
-    entries.sort((a, b) => a.$1.compareTo(b.$1));
-    return [for (final e in entries) e.$2];
-  }
 }
+
+/// One row of the merged rail: either a text annotation or an image mark,
+/// carrying its page for ordering (each tile jumps there on tap).
+typedef _RailEntry = ({int page, TextAnnotation? ann, ImageMark? mark});
+
+/// Derived flat list of every visible mark / annotation, in page order (no
+/// page grouping). Riverpod memoizes it: the merge + sort run once per
+/// source-list or visibility change instead of on every rail build, and
+/// the source watches select only the list reference.
+final _railEntriesProvider = Provider<List<_RailEntry>>((ref) {
+  final anns =
+      ref.watch(annotationProvider.select((s) => s.valueOrNull)) ??
+          const <TextAnnotation>[];
+  final marks =
+      ref.watch(imageMarkProvider.select((s) => s.valueOrNull)) ??
+          const <ImageMark>[];
+  final annVisible = ref.watch(annotationTypeFilterProvider);
+  final markVisible = ref.watch(markVisibilityProvider);
+  final entries = <_RailEntry>[
+    for (final ann in anns)
+      if (annVisible.contains(ann.kind))
+        (page: ann.page, ann: ann, mark: null),
+    for (final m in marks)
+      if (markVisible.contains(m.kind)) (page: m.page, ann: null, mark: m),
+  ];
+  entries.sort((a, b) => a.page.compareTo(b.page));
+  return entries;
+});
 
 /// Per-kind visibility bar: one fixed row of icon toggles covering the
 /// text-annotation kinds (高亮 / 下划线 / 删除线 / 笔记) and image-mark kinds
 /// (画笔 / 形状 / 便签 / 图章). Toggling only changes the color -- the box
 /// size stays constant. Only enabled kinds show in the flat list below.
 class _FilterBar extends ConsumerWidget {
-  const _FilterBar({required this.annVisibility, required this.markVisibility});
-
-  final Set<TextAnnotationKind> annVisibility;
-  final Set<ImageMarkKind> markVisibility;
+  const _FilterBar();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Watched here (not passed down from the rail) so a filter toggle
+    // rebuilds this bar and the derived list, not the whole rail shell.
+    final annVisibility = ref.watch(annotationTypeFilterProvider);
+    final markVisibility = ref.watch(markVisibilityProvider);
     final theme = Theme.of(context);
+    final spec = theme.extension<SkinSpec>();
     final primary = theme.colorScheme.primary;
     final idle = theme.colorScheme.onSurfaceVariant;
+    final radius = BorderRadius.circular(spec?.radiusMedium ?? 6);
 
     Widget toggle({
       required IconData icon,
@@ -114,14 +133,15 @@ class _FilterBar extends ConsumerWidget {
         message: tooltip,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: radius,
           child: Container(
+            key: const Key('notes-rail-toggle'),
             width: 24,
             height: 24,
             decoration: BoxDecoration(
               // Constant size: selection is conveyed by color only.
               color: selected ? primary.withValues(alpha: 0.15) : null,
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: radius,
               border: Border.all(
                 color: selected ? primary : theme.colorScheme.outlineVariant,
               ),
@@ -206,6 +226,7 @@ class _AnnotationTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final spec = theme.extension<SkinSpec>();
     return Dismissible(
       key: ValueKey('ann-${ann.id}'),
       direction: DismissDirection.endToStart,
@@ -237,13 +258,15 @@ class _AnnotationTile extends ConsumerWidget {
                   AnnotationPane.translated) ...[
                 const SizedBox(width: 4),
                 Container(
+                  key: const Key('notes-pane-badge'),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 4,
                     vertical: 1,
                   ),
                   decoration: BoxDecoration(
                     color: theme.colorScheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius:
+                        BorderRadius.circular(spec?.radiusMedium ?? 6),
                   ),
                   child: Text(
                     '译',

@@ -15,8 +15,9 @@ import 'package:rbwa/features/bilingual/providers/translated_char_box_cache.dart
 import 'package:rbwa/features/annotation/selection_geometry.dart';
 import 'package:rbwa/features/reader/providers/ocr_helpers.dart';
 import 'package:rbwa/features/reader/providers/reader_tap_provider.dart';
-import 'package:rbwa/features/reader/providers/viewer_provider.dart';
 import 'package:rbwa/features/reader/providers/scan_provider.dart';
+import 'package:rbwa/features/reader/providers/viewer_provider.dart';
+import 'package:rbwa/features/reader/zoom_levels.dart';
 import 'package:rbwa/src/rust/models/annotation.dart';
 import 'package:rbwa/src/rust/ocr.dart' show OcrLine;
 import 'package:rbwa/src/rust/pdf/types.dart' show CharBox;
@@ -523,8 +524,13 @@ class _SelectionLayerState extends ConsumerState<SelectionLayer> {
 
   @override
   Widget build(BuildContext context) {
-    // Preview only the selection belonging to this page.
-    final selection = ref.watch(selectionProvider.select((s) => s.selection));
+    // Preview only the selection belonging to this page. Filtering inside
+    // the selector keeps other pages' selection drags from rebuilding this
+    // layer: anything not owned here selects to null (a stable reference).
+    final mine = ref.watch(selectionProvider.select((s) {
+      final sel = s.selection;
+      return _owns(sel) ? sel : null;
+    }));
     // Ensure line layouts are built when boxes arrive (post-frame, because
     // findRenderObject needs the layer to be laid out).
     final boxes = _boxes;
@@ -533,7 +539,6 @@ class _SelectionLayerState extends ConsumerState<SelectionLayer> {
         if (mounted) _ensureLineLayouts(boxes);
       });
     }
-    final mine = _owns(selection) ? selection : null;
     final color = Theme.of(context).colorScheme.primary;
 
     final handles = widget.longPressSelect && mine != null
@@ -655,7 +660,7 @@ class _SelectionLayerState extends ConsumerState<SelectionLayer> {
     }
     // Blank area: same zoom toggle as the reader's double tap.
     final viewer = ref.read(viewerProvider);
-    ref.read(viewerProvider.notifier).setZoom(viewer.zoom > 1.6 ? 1.2 : 2.0);
+    ref.read(viewerProvider.notifier).setZoom(doubleTapReaderZoom(viewer.zoom));
   }
 }
 

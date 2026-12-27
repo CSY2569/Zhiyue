@@ -135,8 +135,8 @@ class SearchIndexStatusNotifier extends Notifier<Map<int, String>> {
 
   void _startPoll() {
     if (_disposed || _poll != null) return;
-    _poll = Timer.periodic(const Duration(seconds: 1), (_) async {
-      // Re-entrancy guard: a poll slower than 1 s (large library, DB mutex
+    _poll = Timer.periodic(const Duration(seconds: 2), (_) async {
+      // Re-entrancy guard: a poll slower than 2 s (large library, DB mutex
       // contention) must not stack a second batch on top of the first --
       // overlapping batches also let older results overwrite newer ones.
       if (_polling) return;
@@ -144,7 +144,7 @@ class SearchIndexStatusNotifier extends Notifier<Map<int, String>> {
       try {
         final repo = ref.read(searchRepositoryProvider);
         // Only building books change; re-querying every ready book each
-        // second was pure FFI/DB load during a long index build.
+        // poll was pure FFI/DB load during a long index build.
         final ids = [
           for (final e in state.entries)
             if (e.value == 'building') e.key,

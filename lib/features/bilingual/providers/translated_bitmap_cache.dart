@@ -29,8 +29,12 @@ class TranslatedBitmapCache {
   final TranslationRepository _repo;
   // The translated pane owns its decoded images: evicted entries are
   // disposed instead of waiting for the finalizer.
-  final LruCache<_CacheKey, ui.Image> _cache =
-      LruCache(maxEntries: _maxEntries, onEvict: (_, image) => image.dispose());
+  final LruCache<_CacheKey, ui.Image> _cache = LruCache(
+    maxEntries: _maxEntries,
+    maxBytes: _maxBytes,
+    sizeOf: (_, image) => image.width * image.height * 4,
+    onEvict: (_, image) => image.dispose(),
+  );
   final Map<_CacheKey, Future<ui.Image?>> _pending = {};
 
   /// Bumped by every clear; a render that started before the bump must not
@@ -40,6 +44,11 @@ class TranslatedBitmapCache {
   /// The translated pane shows ~1-3 pages at a time; 12 tiers-deep covers
   /// back-scroll without the original cache's ~180MB footprint.
   static const int _maxEntries = 12;
+
+  /// Hard byte ceiling, mirroring the original pane's BitmapCache: an entry
+  /// count alone cannot bound memory because a 4096px-tier A4 page costs
+  /// ~95MB -- 12 of those would approach 1GB on a wide high-DPI window.
+  static const int _maxBytes = 64 * 1024 * 1024;
 
   /// Pixel-width bucket (256px): small resizes / zoom steps reuse one render.
   static const int _tierStep = 256;

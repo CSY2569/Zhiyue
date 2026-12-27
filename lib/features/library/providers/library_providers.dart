@@ -116,16 +116,26 @@ class LibraryBooksNotifier extends AsyncNotifier<List<Book>>
     required bool favorite,
   }) async {
     final repo = ref.read(libraryRepositoryProvider);
-    for (final id in ids) {
-      final book = state.valueOrNull?.where((b) => b.id == id).firstOrNull;
-      if (book == null) continue;
-      if (book.favorite == favorite) continue;
-      try {
-        await repo.toggleFavorite(id);
-      } catch (_) {
-        // Best-effort: the refresh below reconciles.
-      }
-    }
+    // Index the current list once: scanning it per id was O(n²) on a large
+    // selection. The snapshot is equivalent to the old per-id reads -- the
+    // state does not change until the refresh below.
+    final byId = {
+      for (final b in state.valueOrNull ?? const <Book>[]) b.id: b,
+    };
+    final targets = [
+      for (final id in ids)
+        if (byId[id] case final book? when book.favorite != favorite) id,
+    ];
+    // toggleFavorite is an independent single-row update, so the batch runs
+    // concurrently instead of one await per book; per-future error handlers
+    // keep it best-effort (the refresh below reconciles).
+    await Future.wait([
+      for (final id in targets)
+        repo.toggleFavorite(id).then<void>(
+              (_) {},
+              onError: (_) {}, // Best-effort: the refresh below reconciles.
+            ),
+    ]);
     await refresh();
   }
 

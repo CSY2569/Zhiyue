@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:lucide_flutter/lucide_flutter.dart';
 
 /// Whether [event] is Enter without Shift: sends the message. Shift+Enter
 /// falls through to the field's default newline behavior (FEATURES 8.9).
@@ -58,27 +57,48 @@ class _AiComposerFieldState extends State<AiComposerField> {
 
   @override
   Widget build(BuildContext context) {
-    return Focus(
-      onKeyEvent: _onKey,
-      child: TextField(
-        controller: _input,
-        minLines: 1,
-        maxLines: widget.maxLines,
-        enabled: widget.enabled,
-        decoration: InputDecoration(
-          hintText: widget.hint,
-          isDense: true,
-          border: const OutlineInputBorder(),
-          suffixIcon: widget.showSendButton
-              ? IconButton(
-                  icon: const Icon(LucideIcons.send, size: 20),
-                  tooltip: '发送',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: widget.enabled ? _send : null,
-                )
-              : null,
-        ),
+    final theme = Theme.of(context);
+    final field = TextField(
+      controller: _input,
+      minLines: 1,
+      maxLines: widget.maxLines,
+      enabled: widget.enabled,
+      // bodyMedium at 1.25 leading + 6px vertical padding fits a single line
+      // in 38px; the minHeight pins the exact spec height while additional
+      // lines grow the field naturally.
+      style: theme.textTheme.bodyMedium?.copyWith(height: 1.25),
+      decoration: InputDecoration(
+        hintText: widget.hint,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        constraints: const BoxConstraints(minHeight: 38),
       ),
     );
+    // The card variant puts the primary send action in a 38px pill beside
+    // the field; the side panel stays Enter-only (showSendButton false).
+    Widget result = field;
+    if (widget.showSendButton) {
+      result = Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(child: field),
+          const SizedBox(width: 8),
+          SizedBox(
+            height: 38,
+            child: FilledButton(
+              onPressed: widget.enabled ? _send : null,
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                minimumSize: const Size(0, 38),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              ),
+              child: const Text('发送'),
+            ),
+          ),
+        ],
+      );
+    }
+    return Focus(onKeyEvent: _onKey, child: result);
   }
 }

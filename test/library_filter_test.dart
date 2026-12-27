@@ -141,26 +141,29 @@ void main() {
       ],
       child: const MaterialApp(
         home: Scaffold(
-          body: SizedBox(width: 240, child: CategoryRail(width: 240)),
+          body: SizedBox(width: 208, child: CategoryRail(width: 208)),
         ),
       ),
     ));
-    await tester.pump();
+    await tester.pumpAndSettle();
     final container =
         ProviderScope.containerOf(tester.element(find.byType(CategoryRail)));
 
-    // The navigation tab is active by default: system views are visible and
-    // the folder list is not.
+    // The navigation tab is active by default: system views plus the category
+    // list are visible, and the folder tab's create button is not.
     expect(find.text('所有文档'), findsOneWidget);
     expect(find.text('最近使用'), findsOneWidget);
     expect(find.text('我的收藏'), findsOneWidget);
-    expect(find.text('AI 对话'), findsOneWidget);
-    expect(find.text('小说'), findsNothing);
-    // The rail no longer repeats the top bar's type filters, and the settings
-    // entry lives only in the library header (no duplicated navigation).
+    expect(find.text('分类'), findsOneWidget);
+    expect(find.text('小说'), findsOneWidget);
+    expect(find.text('AI 对话'), findsNothing);
+    expect(find.text('全文搜索'), findsNothing);
+    // The rail no longer repeats the top bar's type filters; the global
+    // settings / brightness entries live in the rail footer.
     expect(find.text('PDF'), findsNothing);
     expect(find.text('图片'), findsNothing);
-    expect(find.text('设置'), findsNothing);
+    expect(find.text('设置'), findsOneWidget);
+    expect(find.text('明暗'), findsOneWidget);
 
     // Views are mutually exclusive.
     await tester.tap(find.text('最近使用'));
@@ -171,10 +174,17 @@ void main() {
     await tester.pump();
     expect(container.read(libraryFilterProvider).view, LibraryView.favorite);
 
+    // The nav's category list selects a category view directly.
+    await tester.tap(find.text('小说'));
+    await tester.pump();
+    expect(container.read(libraryFilterProvider).view, LibraryView.category);
+    expect(container.read(libraryFilterProvider).categoryId, 1);
+
     // The folders tab reveals user categories; selecting one switches view.
     await tester.tap(find.text('文件夹'));
     await tester.pumpAndSettle();
     expect(find.text('小说'), findsOneWidget);
+    expect(find.text('新建文件夹'), findsOneWidget);
     await tester.tap(find.text('小说'));
     await tester.pump();
     expect(container.read(libraryFilterProvider).view, LibraryView.category);

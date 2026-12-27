@@ -22,6 +22,7 @@ dependencies:
 
   # Window / desktop
   window_manager: ^0.4.3
+  screen_retriever: ^0.2.2
   file_picker: ^8.1.6
 
   # Rendering (AI answers: Markdown)
@@ -44,3 +45,9 @@ flutter:
 
   assets:
     - assets/
+
+  fonts:
+    - family: ZhiYueSerif
+      fonts:
+        - asset: assets/fonts/ZhiYueSerif-Bold.otf
+          weight: 700

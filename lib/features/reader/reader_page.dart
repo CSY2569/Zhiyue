@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +12,7 @@ import 'package:rbwa/core/widgets/loading_state.dart';
 import 'package:rbwa/core/widgets/panel_resize_handle.dart';
 import 'package:rbwa/core/navigation.dart';
 import 'package:rbwa/core/layout_breakpoints.dart';
+import 'package:rbwa/data/repositories/reader_repository.dart';
 import 'package:rbwa/platform/platform_host.dart';
 import 'package:rbwa/features/ai/providers/ai_provider.dart';
 import 'package:rbwa/features/ai/widgets/ai_panel_side.dart';
@@ -20,12 +23,17 @@ import 'package:rbwa/features/annotation/providers/selection_provider.dart';
 import 'package:rbwa/features/annotation/widgets/floating_toolbar.dart';
 import 'package:rbwa/features/annotation/widgets/note_composer.dart';
 import 'package:rbwa/features/annotation/widgets/note_popup.dart';
+import 'package:rbwa/features/bilingual/providers/translated_bitmap_cache.dart';
 import 'package:rbwa/features/bilingual/providers/page_translation_provider.dart';
+import 'package:rbwa/features/reader/providers/bitmap_cache.dart';
 import 'package:rbwa/features/reader/providers/panel_layout.dart';
 import 'package:rbwa/features/reader/providers/reader_tap_provider.dart';
+import 'package:rbwa/features/reader/providers/thumbnail_cache.dart';
 import 'package:rbwa/features/reader/providers/viewer_provider.dart';
+import 'package:rbwa/features/reader/zoom_levels.dart';
 import 'package:rbwa/features/reader/widgets/overlay_panel.dart';
 import 'package:rbwa/features/reader/widgets/pdf_page_scroll.dart';
+import 'package:rbwa/features/reader/widgets/reader_dock_panel.dart';
 import 'package:rbwa/features/reader/widgets/sidebars/notes_rail.dart';
 import 'package:rbwa/features/reader/widgets/sidebars/outline_tree.dart';
 import 'package:rbwa/features/reader/widgets/sidebars/thumbnail_rail.dart';
@@ -57,6 +65,19 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
   late final ProviderSubscription _viewerSub;
   late final ProviderSubscription _aiSub;
   late final ProviderSubscription _tapSub;
+  late final ProviderSubscription _bookPathSub;
+
+  // Captured in initState: Riverpod 2.x marks `ref` disposed BEFORE
+  // State.dispose runs, so the reader-exit release holds its own references
+  // to the (root-provider) caches and repository instead of reading them in
+  // dispose.
+  late final BitmapCache _bitmapCache;
+  late final ThumbnailCache _thumbnailCache;
+  late final TranslatedBitmapCache _translatedCache;
+  late final ReaderRepository _readerRepo;
+
+  // Stored path of the open book, tracked for the path-guarded close on exit.
+  String? _openStoredPath;
 
   bool _sidebarCollapseNotified = false;
 
@@ -99,6 +120,14 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
   @override
   void initState() {
     super.initState();
+    _bitmapCache = ref.read(bitmapCacheProvider);
+    _thumbnailCache = ref.read(thumbnailCacheProvider.notifier);
+    _translatedCache = ref.read(translatedBitmapCacheProvider);
+    _readerRepo = ref.read(readerRepositoryProvider);
+    _bookPathSub = ref.listenManual<String?>(
+      viewerProvider.select((s) => s.book?.storedPath),
+      (prev, next) => _openStoredPath = next,
+    );
     // Open the book on first build. Use post-frame to avoid provider
     // mutation during the build phase. A pending full-text search jump
     // (M6, 3.5.2) overrides the restored progress position.
@@ -199,7 +228,12 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
     if (available <= 0) return;
     final layout = ref.read(panelLayoutProvider);
     final aiW = aiOpen ? layout.aiPanelWidth : 0.0;
-    final content = available - sidebarWidth - aiW;
+    // Each docked panel adds a 2 × 8px gutter outside its resize width, so
+    // the reading area's reserve must include it (spec §3.5).
+    final gutter =
+        (sidebarOpen ? readerDockGutter * 2 : 0.0) +
+        (aiOpen ? readerDockGutter * 2 : 0.0);
+    final content = available - sidebarWidth - aiW - gutter;
     if (content >= PanelLayout.minContentWidth) return;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -240,15 +274,30 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
   void dispose() {
     // Leave reading mode (restore system bars / allow the screen to sleep).
     PlatformHost.current.readerExited();
+    // Release the reader's resident memory (references captured in initState
+    // because `ref` is already disposed here). Child widgets are unmounted
+    // first, so the translated cache may dispose its owned images; the
+    // bitmap / thumbnail caches drop references and let the engine reclaim
+    // the pixels. Without this, up to ~200MB of decoded pages plus the Rust
+    // document handle and OCR engines outlived the reading session.
+    _bitmapCache.trim();
+    _thumbnailCache.clear();
+    _translatedCache.clearAll();
+    // Best-effort native release: widget-test harnesses run without FRB
+    // initialized, where these throw synchronously -- dispose must not throw.
+    try {
+      final path = _openStoredPath;
+      if (path != null) {
+        unawaited(_readerRepo.closeBook(path));
+      }
+      unawaited(_readerRepo.releaseOcrEngine());
+    } catch (_) {}
     _chromeVisible.dispose();
     _selectionSub.close();
     _viewerSub.close();
     _aiSub.close();
     _tapSub.close();
-    // NOTE: cannot call ref.read() here -- Riverpod forbids using `ref` after
-    // the widget is disposed. The ViewerNotifier's own dispose() cancels the
-    // debounce timer; closing the pdfium document happens lazily when the
-    // next book is opened (or on app exit), so no explicit close is needed.
+    _bookPathSub.close();
     super.dispose();
   }
 
@@ -419,7 +468,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
                         return Row(
                           children: [
                             if (state.openSidebar != null) ...[
-                              _buildSidebar(state),
+                              ReaderDockPanel(child: _buildSidebar(state)),
                               // Drag the sidebar's right edge to resize it
                               // (FEATURES 3.4.4); the content Expanded reflows.
                               PanelResizeHandle(
@@ -448,9 +497,11 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
                                     .read(panelLayoutProvider.notifier)
                                     .commit(),
                               ),
-                              AiPanelSide(
-                                bookId: book?.id,
-                                bookTitle: book?.title,
+                              ReaderDockPanel(
+                                child: AiPanelSide(
+                                  bookId: book?.id,
+                                  bookTitle: book?.title,
+                                ),
                               ),
                             ],
                           ],
@@ -656,7 +707,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
     final viewer = ref.read(viewerProvider);
     ref
         .read(viewerProvider.notifier)
-        .setZoom(viewer.zoom > 1.6 ? 1.2 : 2.0);
+        .setZoom(doubleTapReaderZoom(viewer.zoom));
   }
 
 

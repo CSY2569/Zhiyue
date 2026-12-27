@@ -6,16 +6,16 @@ void main() {
   group('golden proportions', () {
     test('cover ratio is the portrait sqrt-2 of real book pages', () {
       // A5 (148x210), 32开 (130x184) and B5 (176x250) are all within ~1% of
-      // this ratio -- φ would make every cover noticeably too tall.
+      // this ratio -- the golden ratio would make every cover too tall.
       expect(Golden.coverRatio, closeTo(0.7071, 0.001));
       expect(Golden.sqrt2 * Golden.coverRatio, closeTo(1.0, 0.001));
       expect(148 / 210, closeTo(Golden.coverRatio, 0.006));
       expect(130 / 184, closeTo(Golden.coverRatio, 0.007));
     });
 
-    test('the spacing ladder steps by roughly phi', () {
-      // s4 is the 4dp grid unit; the φ ladder starts at s8 (Fibonacci:
-      // 8, 13, 21, 34, 55, 89).
+    test('the spacing ladder steps by roughly 1.6x', () {
+      // s4 is the 4dp grid unit; the Fibonacci ladder starts at s8
+      // (8, 13, 21, 34, 55, 89).
       const ladder = [
         Golden.s8,
         Golden.s13,
@@ -33,12 +33,13 @@ void main() {
   });
 
   group('grid solving', () {
-    /// Width available to the shelf for a given window width: the floating
-    /// shell reserves 8dp outer padding + an 8dp gap + the rail, and the grid
-    /// pads 21dp on each side. `compact` windows drop the rail.
+    /// Width available to the shelf for a given window width: the docked
+    /// shell reserves the fixed 208dp rail and the page's 24dp side padding
+    /// on desktop; compact windows drop the rail and use 16dp sides.
     double shelfWidth(double window, {bool compact = false}) {
-      final rail = compact ? 0.0 : Golden.railWidthFor(window);
-      return window - (compact ? 0 : 16) - rail - (compact ? 0 : 8) - Golden.s21 * 2;
+      final rail = compact ? 0.0 : 208.0;
+      final side = compact ? 16.0 : 24.0;
+      return window - rail - side * 2;
     }
 
     test('landscape tablet shows five books per row', () {
@@ -73,9 +74,7 @@ void main() {
     });
 
     test('an 11" tablet (~776dp) gets a 2-3 column shelf', () {
-      // The rail takes 208dp, leaving ~568dp for the grid.
-      final pad = Golden.pagePaddingFor(776);
-      final grid = Golden.gridFor(776 - 208 - pad * 2);
+      final grid = Golden.gridFor(shelfWidth(776));
       expect(grid.columns, inInclusiveRange(2, 3));
       // Cards stay inside the target band instead of stretching to fill.
       expect(grid.cardWidth,
@@ -83,8 +82,7 @@ void main() {
     });
 
     test('a desktop window adds columns, not card size', () {
-      final pad = Golden.pagePaddingFor(1280);
-      final grid = Golden.gridFor(1280 - Golden.railDefaultWidth - pad * 2);
+      final grid = Golden.gridFor(shelfWidth(1280));
       expect(grid.columns, greaterThanOrEqualTo(4));
       expect(grid.cardWidth,
           inInclusiveRange(Golden.minCardWidth, Golden.maxCardWidth));
@@ -98,48 +96,64 @@ void main() {
   });
 
   group('cell geometry', () {
-    test('cell height is cover height plus the fixed text block', () {
+    test('cell height accounts for card padding and the inner cover width', () {
       const w = 184.0;
-      final expected = w / Golden.coverRatio + Golden.textBlockHeight();
+      const inner = w - Golden.bookCardPadding * 2;
+      final expected = Golden.bookCardPadding * 2 +
+          inner / Golden.coverRatio +
+          Golden.bookCardTitleGap +
+          Golden.titleLineHeight(null, 1.0) * 2 +
+          Golden.bookCardMetaGap +
+          Golden.metaFontSize * 1.2 +
+          2.0; // font-metric slack
       expect(Golden.cellHeightFor(w), closeTo(expected, 0.001));
+      // The 20dp horizontal card padding narrows the cover, so the cell is
+      // shorter than the old edge-to-edge cover formula.
+      expect(Golden.cellHeightFor(w),
+          lessThan(w / Golden.coverRatio + 9 + 14 * 1.25 * 2 + 3 + 11 * 1.2 + 2));
+      // Literal check of the inner cover width for the 184dp card (184 - 20).
+      expect(inner, 164);
       // Cover is taller than it is wide (a portrait book).
-      expect(w / Golden.coverRatio, greaterThan(w));
+      expect(inner / Golden.coverRatio, greaterThan(inner));
     });
 
-    test('cell extent covers the cover plus the text block at 1.0 scale', () {
-      // The card lays out [AspectRatio cover][Expanded text]. The grid cell
-      // must be exactly the sum or the text block overflows by the
+    test('cell extent covers the card content at 1.0 scale', () {
+      // The grid cell is [card padding][cover][text block][card padding].
+      // The cell must be exactly the sum or the text block overflows by the
       // difference -- the 0.98px overflow seen on a tablet.
       for (final w in [152.0, 184.0, 216.0]) {
-        final cover = w / Golden.coverRatio;
-        final block = Golden.textBlockHeight(textScale: 1.0);
-        expect(Golden.cellHeightFor(w), closeTo(cover + block, 0.01),
+        final inner = w - Golden.bookCardPadding * 2;
+        final content =
+            Golden.cellHeightFor(w) - Golden.bookCardPadding * 2;
+        // Card content: cover + title gap + two title lines + meta gap + meta.
+        final minimum = inner / Golden.coverRatio +
+            Golden.bookCardTitleGap +
+            Golden.titleLineHeight(null, 1.0) * 2 +
+            Golden.bookCardMetaGap +
+            Golden.metaFontSize * 1.2;
+        expect(content, greaterThanOrEqualTo(minimum),
             reason: 'width $w');
-        // The block must actually be able to hold two title lines + meta.
-        expect(block, greaterThan(9 + 14 * 1.25 * 2 + 3 + 11 * 1.2));
       }
     });
 
-    test('text block grows with accessibility font scaling, not with title',
+    test('cell grows with accessibility font scaling, not with title',
         () {
-      final normal = Golden.textBlockHeight();
-      final scaled = Golden.textBlockHeight(textScale: 1.3);
+      final normal = Golden.cellHeightFor(184);
+      final scaled = Golden.cellHeightFor(184, textScale: 1.3);
       expect(scaled, greaterThan(normal));
-      // Same formula for the cell, so the cover keeps its slot exactly.
-      expect(
-        Golden.cellHeightFor(184, textScale: 1.3) -
-            Golden.cellHeightFor(184),
-        closeTo(scaled - normal, 0.001),
-      );
+      // Same formula for the cell, so the cover keeps its slot exactly: only
+      // the two title lines and the meta line grow.
+      final titleGrowth =
+          (Golden.titleLineHeight(null, 1.3) - Golden.titleLineHeight(null, 1.0)) *
+              2;
+      final metaGrowth = Golden.metaFontSize * 1.2 * 0.3;
+      expect(scaled - normal, closeTo(titleGrowth + metaGrowth, 0.001));
     });
   });
 
   group('rail width', () {
-    test('scales with the window but stays a rail', () {
-      expect(Golden.railWidthFor(0), Golden.railDefaultWidth);
-      expect(Golden.railWidthFor(700), Golden.railDefaultWidth);
-      expect(Golden.railWidthFor(1280), inInclusiveRange(208, 264));
-      expect(Golden.railWidthFor(3000), lessThanOrEqualTo(264));
+    test('the docked rail is a fixed 208dp column', () {
+      expect(Golden.railDefaultWidth, 208);
     });
   });
 }

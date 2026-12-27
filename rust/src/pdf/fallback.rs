@@ -42,7 +42,9 @@ pub fn outline() -> AppResult<Vec<OutlineEntry>> {
     Err(AppError::Pdf(NOT_BUILT.into()))
 }
 
-pub fn close() {}
+pub fn close(_expected_path: &str) -> bool {
+    false
+}
 
 pub fn extract_document_text(_path: &str) -> AppResult<Vec<String>> {
     Err(AppError::Pdf(NOT_BUILT.into()))
@@ -68,4 +70,6 @@ pub fn page_image_has_text(_page: i64) -> AppResult<bool> {
     Err(AppError::Pdf(NOT_BUILT.into()))
 }
 
-pub fn close_image() {}
+pub fn close_image(_expected_path: &str) -> bool {
+    false
+}

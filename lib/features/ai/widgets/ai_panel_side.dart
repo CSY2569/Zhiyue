@@ -48,11 +48,20 @@ class _AiPanelSideState extends ConsumerState<AiPanelSide> {
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(aiProvider);
+    // Fine-grained watch (C2): view-shape fields only. Streaming ticks
+    // rebuild the tail bubble alone -- nothing watched here changes per
+    // flush, so the panel chrome and the history bubbles stay put.
+    final (threads, active, panelCleared, showingThreadList, streamingId) =
+        ref.watch(aiProvider.select((s) => (
+              s.threads,
+              s.threadOf(s.activeThreadId),
+              s.panelCleared,
+              s.showingThreadList,
+              s.streamingThreadId,
+            )));
     final theme = Theme.of(context);
-    final active = state.threadOf(state.activeThreadId);
     // Input is disabled while an answer is streaming (no concurrent sends).
-    final inputEnabled = state.streamingThreadId == null;
+    final inputEnabled = streamingId == null;
     final width = ref.watch(panelLayoutProvider.select((p) => p.aiPanelWidth));
 
     final panel = Material(
@@ -103,7 +112,7 @@ class _AiPanelSideState extends ConsumerState<AiPanelSide> {
                           .read(aiProvider.notifier)
                           .clearWindowMessages(active.id),
                     ),
-                  if (state.threads.isNotEmpty)
+                  if (threads.isNotEmpty)
                     TextButton.icon(
                       onPressed: () =>
                           ref.read(aiProvider.notifier).clearThreads(),
@@ -125,7 +134,15 @@ class _AiPanelSideState extends ConsumerState<AiPanelSide> {
             ),
             const Divider(height: 8),
             // Body
-            Expanded(child: _buildBody(state, active)),
+            Expanded(
+              child: _buildBody(
+                threads,
+                active,
+                panelCleared,
+                showingThreadList,
+                streamingId,
+              ),
+            ),
             // Input bar
             Padding(
               padding: const EdgeInsets.all(8),
@@ -142,10 +159,16 @@ class _AiPanelSideState extends ConsumerState<AiPanelSide> {
     return SizedBox(width: width, child: panel);
   }
 
-  Widget _buildBody(AiState state, AiThreadState? active) {
+  Widget _buildBody(
+    List<AiThreadState> threads,
+    AiThreadState? active,
+    bool panelCleared,
+    bool showingThreadList,
+    int? streamingId,
+  ) {
     // After 「清空」 the panel stays on the empty guide until the next AI
     // action -- the window list must not reappear (6.5.3 view-only clear).
-    if (state.panelCleared || state.threads.isEmpty) {
+    if (panelCleared || threads.isEmpty) {
       return const EmptyState(
         icon: LucideIcons.sparkles,
         title: 'AI 助手',
@@ -156,7 +179,7 @@ class _AiPanelSideState extends ConsumerState<AiPanelSide> {
       // A fresh conversation opens on the empty guide (history is never
       // auto-selected); the window list appears via 查看历史对话 / the back
       // button.
-      if (!state.showingThreadList) {
+      if (!showingThreadList) {
         return EmptyState(
           icon: LucideIcons.sparkles,
           title: 'AI 助手',
@@ -167,17 +190,12 @@ class _AiPanelSideState extends ConsumerState<AiPanelSide> {
         );
       }
       return _ThreadList(
-        threads: state.threads,
-        streamingThreadId: state.streamingThreadId,
+        threads: threads,
+        streamingThreadId: streamingId,
         onOpen: (id) => ref.read(aiProvider.notifier).openThread(id),
       );
     }
-    return _ChatView(
-      thread: active,
-      streamingText: state.streamingThreadId == active.id
-          ? state.streamingText
-          : null,
-    );
+    return _ChatView(thread: active, streaming: streamingId == active.id);
   }
 }
 
@@ -211,15 +229,22 @@ class _ThreadList extends StatelessWidget {
   }
 }
 
-class _ChatView extends StatelessWidget {
-  const _ChatView({required this.thread, this.streamingText});
+/// The active conversation: history bubbles plus the in-flight tail. Watches
+/// only the messages reference (C2); the tail text lives in
+/// [_PanelStreamingTail], so a streaming flush never rebuilds the history.
+class _ChatView extends ConsumerWidget {
+  const _ChatView({required this.thread, required this.streaming});
 
   final AiThreadState thread;
-  final String? streamingText;
+  final bool streaming;
 
   @override
-  Widget build(BuildContext context) {
-    final messages = thread.messages;
+  Widget build(BuildContext context, WidgetRef ref) {
+    // The reference is swapped on real message changes only; streaming
+    // ticks reuse it (see [AiThreadState.messages]).
+    final messages = ref.watch(
+      aiProvider.select((s) => s.threadOf(thread.id)?.messages),
+    ) ?? const <AiChatMessage>[];
     // SelectionArea makes every message text selectable with the mouse
     // (drag + Ctrl+C); right-click on a bubble copies that message.
     //
@@ -235,33 +260,50 @@ class _ChatView extends StatelessWidget {
           );
           // reverse: the newest message sits at the bottom and the list opens
           // there, so a long history does not show its oldest turn first (the
-          // result card uses the same idiom). Children are laid out
-          // bottom-up, hence the reversed iteration.
-          return ListView(
+          // result card uses the same idiom). The builder lays out bottom-up
+          // and only constructs on-screen bubbles, hence the reversed index.
+          return ListView.builder(
             reverse: true,
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            children: [
-              if (streamingText != null)
-                AiMessageBubble(
-                  role: AiRole.assistant,
-                  content: streamingText!,
-                  streaming: true,
-                  maxWidth: bubbleMax,
-                ),
-              for (final m in messages.reversed)
-                AiMessageBubble(
-                  role: m.role,
-                  content: m.content,
-                  imagePng: m.imagePng,
-                  imagePath: m.imagePath,
-                  actionType: m.actionType,
-                  createdAt: m.createdAt,
-                  maxWidth: bubbleMax,
-                ),
-            ],
+            itemCount: messages.length + (streaming ? 1 : 0),
+            itemBuilder: (context, index) {
+              if (streaming && index == 0) {
+                return _PanelStreamingTail(maxWidth: bubbleMax);
+              }
+              final m = messages[
+                  messages.length - 1 - (index - (streaming ? 1 : 0))];
+              return AiMessageBubble(
+                role: m.role,
+                content: m.content,
+                imagePng: m.imagePng,
+                imagePath: m.imagePath,
+                actionType: m.actionType,
+                createdAt: m.createdAt,
+                maxWidth: bubbleMax,
+              );
+            },
           );
         },
       ),
+    );
+  }
+}
+
+/// The in-flight answer bubble: the only widget watching the streaming text
+/// (C2), so an 80ms flush rebuilds this bubble alone.
+class _PanelStreamingTail extends ConsumerWidget {
+  const _PanelStreamingTail({required this.maxWidth});
+
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = ref.watch(aiProvider.select((s) => s.streamingText));
+    return AiMessageBubble(
+      role: AiRole.assistant,
+      content: text,
+      streaming: true,
+      maxWidth: maxWidth,
     );
   }
 }

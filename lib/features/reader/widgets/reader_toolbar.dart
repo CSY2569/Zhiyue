@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/theme/app_skin.dart';
 import 'package:rbwa/core/widgets/text_input_dialog.dart';
 import 'package:rbwa/core/widgets/toolbar_icon_button.dart';
 import 'package:rbwa/features/ai/providers/ai_provider.dart';
@@ -37,18 +38,21 @@ class ReaderToolbar extends ConsumerWidget implements PreferredSizeWidget {
     final state = ref.watch(viewerProvider);
     final notifier = ref.read(viewerProvider.notifier);
     final theme = Theme.of(context);
+    final spec = theme.extension<SkinSpec>();
+    // The reader chrome sits on the same surface and rule colour as the
+    // window bar, on every skin.
+    final ruleColor = spec?.hairline ?? theme.colorScheme.outlineVariant;
     final markActive = ref.watch(
       markToolProvider.select((s) => s.tool != null),
     );
 
     return Container(
+      key: const Key('reader-toolbar'),
       height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        border: Border(
-          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
-        ),
+        color: theme.colorScheme.surfaceContainerLow,
+        border: Border(bottom: BorderSide(color: ruleColor)),
       ),
       child: Row(
         children: [
@@ -114,7 +118,7 @@ class ReaderToolbar extends ConsumerWidget implements PreferredSizeWidget {
                       ),
                       IconButton(
                         icon: const Icon(LucideIcons.rotateCcw, size: 20),
-                        tooltip: '恢复缩放',
+                        tooltip: '恢复到 100%（实际大小）',
                         onPressed: notifier.resetZoom,
                       ),
                       const VDivider(),

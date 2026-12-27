@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:rbwa/data/repositories/search_repository.dart';
+import 'package:rbwa/core/widgets/page_header.dart';
 import 'package:rbwa/features/library/providers/library_providers.dart';
 import 'package:rbwa/features/search/providers/search_providers.dart';
 import 'package:rbwa/features/search/search_page.dart';
@@ -189,7 +190,10 @@ void main() {
     );
 
     // Initial: guide (no search performed).
+    expect(find.byType(PageHeader), findsOneWidget);
     expect(find.text('全文搜索'), findsOneWidget);
+    // The heading lives in the page header; the empty state no longer
+    // repeats it.
     expect(find.textContaining('输入关键词'), findsOneWidget);
 
     // A query with no hits -> empty state.
@@ -197,6 +201,36 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump();
     expect(find.text('没有找到结果'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('desktop: page header starts at the 24px side margin', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 700);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          searchRepositoryProvider.overrideWithValue(
+            _FakeSearchRepo(const []),
+          ),
+          libraryBooksProvider.overrideWith(_FakeBooksNotifier.new),
+        ],
+        child: const MaterialApp(home: SearchPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final header = find.byType(PageHeader);
+    expect(header, findsOneWidget);
+    // The header fills the page width and the title starts at the margin,
+    // instead of the shrink-wrapped PageHeader being centered by the Column.
+    expect(tester.getTopLeft(header).dx, 24);
+    expect(tester.getTopLeft(find.text('全文搜索')).dx, 24);
+    expect(tester.getTopLeft(find.byType(TextField)).dx, 24);
     expect(tester.takeException(), isNull);
   });
 }

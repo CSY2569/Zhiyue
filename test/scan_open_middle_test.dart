@@ -12,6 +12,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:rbwa/src/rust/api.dart' as rust;
 import 'package:rbwa/src/rust/models/book.dart' show Book;
 import 'package:rbwa/src/rust/models/progress.dart' show ReadingProgress, ViewMode;
+import 'helpers/display_calibration.dart';
 import 'helpers/widget_harness.dart';
 
 /// The book row served by getBook (a 10-page PDF).
@@ -43,6 +44,21 @@ class _FakeOpenRepo extends ReaderRepository {
       );
 
   @override
+  Future<rust.RestoreProgressResult> restoreProgress(
+    int bookId,
+    double scaleFactor,
+  ) async => rust.RestoreProgressResult(
+        progress: ReadingProgress(
+          bookId: bookId,
+          page: restoredPage,
+          zoom: 1.2,
+          viewMode: restoredMode,
+          updatedAt: 'now',
+        ),
+        error: null,
+      );
+
+  @override
   Future<rust.PageRenderResult> renderPage(
     int bookId,
     int page,
@@ -53,6 +69,8 @@ class _FakeOpenRepo extends ReaderRepository {
     return rust.PageRenderResult(
       width: w,
       height: h,
+      pageWidth: w.toDouble(),
+      pageHeight: h.toDouble(),
       rgba: Uint8List(w * h * 4),
       error: null,
     );
@@ -74,6 +92,7 @@ void main() {
         overrides: [
           readerRepositoryProvider.overrideWithValue(repo),
           libraryRepositoryProvider.overrideWithValue(_FakeLibraryRepo()),
+          seededDisplayCalibration(k: 1.0),
         ],
         child: MaterialApp(
           home: Scaffold(
@@ -126,6 +145,7 @@ void main() {
         overrides: [
           readerRepositoryProvider.overrideWithValue(repo),
           libraryRepositoryProvider.overrideWithValue(_FakeLibraryRepo()),
+          seededDisplayCalibration(k: 1.0),
         ],
         child: MaterialApp(
           home: Scaffold(
