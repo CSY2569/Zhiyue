@@ -14,6 +14,7 @@ import 'package:rbwa/core/theme/reading_theme.dart';
 import 'package:rbwa/data/repositories/ai_repository.dart';
 import 'package:rbwa/data/repositories/settings_repository.dart';
 import 'package:rbwa/data/repositories/translation_repository.dart';
+import 'package:rbwa/core/widgets/app_glass_surface.dart';
 import 'package:rbwa/features/library/library_page.dart';
 import 'package:rbwa/features/library/providers/library_providers.dart';
 import 'package:rbwa/features/settings/settings_page.dart';
@@ -49,6 +50,7 @@ import '../../test/helpers/fake_translation_repo.dart';
 // ---------------------------------------------------------------------------
 
 const _serifFamily = 'ZhiYueSerif';
+const _kaiFamily = 'ZhiYueKai';
 const _sansFamily = 'NotoSansCJK';
 const _lucideFamily = 'LucideIcons';
 const _lucidePackagedFamily = 'packages/lucide_flutter/LucideIcons';
@@ -102,7 +104,7 @@ class _EmptyCategories extends CategoriesNotifier {
 /// relies on the platform sans, which the test engine does not provide.
 TextStyle? _sans(TextStyle? style) {
   if (style == null) return null;
-  if (style.fontFamily == _serifFamily) {
+  if (style.fontFamily == _serifFamily || style.fontFamily == _kaiFamily) {
     // Mirror the device's missing-glyph fallback onto the screenshot font.
     return style.copyWith(fontFamilyFallback: const [_sansFamily]);
   }
@@ -190,6 +192,7 @@ Future<void> _loadFonts() async {
   );
 
   await _loadFont(_serifFamily, 'assets/fonts/ZhiYueSerif-Bold.otf', hint);
+  await _loadFont(_kaiFamily, 'assets/fonts/ZhiYueKai-Regular.ttf', hint);
   await _loadFont(_sansFamily, sansPath, hint);
   await _loadFont(_materialFamily, materialPath, hint);
   // Lucide's IconData carries fontPackage: 'lucide_flutter', so Flutter
@@ -290,7 +293,7 @@ void main() {
               child: MaterialApp(
                 debugShowCheckedModeBanner: false,
                 theme: _themeFor(skin, brightness),
-                home: const LibraryPage(),
+                home: const AppBackdrop(child: LibraryPage()),
               ),
             ),
           ),
@@ -334,7 +337,7 @@ void main() {
               child: MaterialApp(
                 debugShowCheckedModeBanner: false,
                 theme: _themeFor(skin, brightness),
-                home: const SettingsPage(),
+                home: const AppBackdrop(child: SettingsPage()),
               ),
             ),
           ),

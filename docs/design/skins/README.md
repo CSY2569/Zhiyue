@@ -1,9 +1,11 @@
 # 应用皮肤截图与手动验收
 
-三套皮肤 —— **A 纸本编辑（默认）**、**B 石墨工具**、**C 暖纸手账** —— 各提供浅色 / 深色
-两套界面。三套皮肤共用同一套页面骨架、组件结构、圆角与阴影，仅在色板、标题字体、数字
-字形（B 使用等宽表格数字）与强调色上区分（A/B 为雾蓝 Mist，C 保留暖色强调）。本目录保存手动验收清单与截图生成说明；
-12 张验收截图按仓库约定
+四套皮肤 —— **A 纸本编辑（默认）**、**B 石墨工具**、**C 暖纸手账**、**D 透蓝** —— 各提供浅色 / 深色
+两套界面。前三套共用同一套页面骨架、组件结构、圆角与阴影，仅在色板、标题字体、数字
+字形（B 使用等宽表格数字）与强调色上区分（A/B 为雾蓝 Mist，C 保留暖色强调）。D 透蓝是
+玻璃优先皮肤：冷色光晕画布、半透明磨砂壳层与卡片、文楷标题（ZhiYueKai）、独立圆角，
+并提供「玻璃效果」开关；书页与长文本保持不透明。本目录保存手动验收清单与截图生成说明；
+16 张验收截图按仓库约定
 （[README「仓库约定」](../../../README.md#仓库约定)：截图永不提交）只保留在本地
 `build/screenshots/`，不进入版本库。设计规格见
 [`2026-12-26-ui-unification-design.md`](../../superpowers/specs/2026-12-26-ui-unification-design.md)
@@ -25,6 +27,8 @@
 | 设置 `SettingsPage` | A 纸本编辑 | `settings-editorial-light.png` | `settings-editorial-dark.png` |
 | 设置 `SettingsPage` | B 石墨工具 | `settings-graphite-light.png` | `settings-graphite-dark.png` |
 | 设置 `SettingsPage` | C 暖纸手账 | `settings-warm-light.png` | `settings-warm-dark.png` |
+| 书库 `LibraryPage` | D 透蓝 | `library-glass-light.png` | `library-glass-dark.png` |
+| 设置 `SettingsPage` | D 透蓝 | `settings-glass-light.png` | `settings-glass-dark.png` |
 
 覆盖内容：
 
@@ -34,9 +38,10 @@
   书库 / AI 对话 / 全文搜索，当前书库图标为选中态）、书名搜索框 + 「全部格式 / PDF / 图片」
   分段筛选、统一的卡片式书卡、右下角「导入」悬浮按钮；不再有旧的圆角双面板外框。书卡数据来自
   `LibraryBooksNotifier` 的测试子类，分类与阅读进度用内存假数据替换，不访问 Rust 核心。
+  D 透蓝的书库在根部铺 `AppBackdrop` 光晕，侧栏是内嵌的玻璃面板，书卡使用卡片玻璃层。
 - **设置**（1100×1400）：内容区最大宽度 860 居中，页面内自带标题页头（设置不显示当前页
-  图标，无 AppBar 或重复返回箭头）；外观三行（皮肤 / 明暗 / 页面配色）、阅读器、AI 设置、
-  服务与模型（API 协议、Base URL、模型能力 chip）、视觉配置。AI 与翻译仓库使用
+  图标，无 AppBar 或重复返回箭头）；外观行（皮肤 / 明暗 / 页面配色，透蓝额外显示「玻璃效果」）、
+  阅读器、AI 设置、服务与模型（API 协议、Base URL、模型能力 chip）、视觉配置。AI 与翻译仓库使用
   `test/helpers/` 的 `FakeAiRepo` / `FakeSettings` / `FakeTranslationRepo`；
   设置页 560 / 700 / 900 / 1400 宽度的无溢出由 `test/settings_layout_test.dart` 持续覆盖。
 
@@ -65,8 +70,11 @@ scripts/render_skin_screenshots.sh
 
 逐项在真机 / 桌面应用上勾选；「路径」给出最短操作入口。
 
-- [ ] **设置 → 外观**：三套皮肤切换即时生效；浅色 / 深色 / 跟随系统；页面配色（跟随亮度 /
+- [ ] **设置 → 外观**：四套皮肤切换即时生效；浅色 / 深色 / 跟随系统；页面配色（跟随亮度 /
   纸白 / 羊皮纸 / 暗夜）四档互不影响；重启后保持；书库底部「明暗」按钮只改明暗。
+- [ ] **透蓝玻璃**：选中「透蓝」后显示「玻璃效果」开关；浅/深色下书库、阅读器工具条与侧栏、
+  设置分区、AI/搜索/批注入口均为玻璃外观；关闭开关后无实时背景模糊（近实色磨砂）；PDF
+  页面、封面与长正文保持不透明；标题使用文楷；窄屏四段皮肤选择器为两行不溢出。
   路径：设置 → 外观；书库分类栏底部「明暗」。
 - [ ] **书库骨架**：左侧停靠 208px 分类栏（紧凑宽度下改为抽屉）+ 右侧内容区，无旧圆角双面板
   外框；分类栏「导航 / 文件夹 / 标签」分段切换与当前项左指示条；底部固定「设置」「明暗」两个
@@ -115,14 +123,14 @@ scripts/render_skin_screenshots.sh
 - [ ] **键盘**：Tab 焦点环可见；Esc / Enter 行为不回归。
   路径：任意对话框内 Tab 遍历、Esc 关闭；输入框内 Enter 确认。
 - [ ] **主题切换动画**不出现跨皮肤渐变；缺字回退正常（A 标题生僻字 / emoji）。
-  路径：连续切换三套皮肤与明暗；在 A 皮肤查看含生僻字的书名 / 章节。
+  路径：连续切换四套皮肤与明暗；在 A 皮肤查看含生僻字的书名 / 章节。
 - [ ] **包体增重 ≤ 5MB**；`Noto Sans SC` 与截图工具未额外打进安装包（Lucide / MaterialIcons
   由应用现有依赖正常提供）。路径：对比构建产物 / 查看 `docs/THIRD_PARTY.md`。
 
 ## 最近一次门禁（2026-12-26）
 
 - 截图 harness：`flutter test --no-pub scripts/visual/skin_screenshots_test.dart` → 2 tests passed，
-  生成 12 张 PNG。
-- 全量：`flutter analyze --no-pub` → 0 issues；`flutter test --no-pub` → 542 passed。
+  生成 16 张 PNG（含透蓝浅/深的书库与设置）。
+- 全量：`flutter analyze --no-pub` → 0 issues；四套皮肤与既有测试全量通过（透蓝交付时以当次门禁为准）。
 - Rust：本轮（最终复核修复轮）未改动 Rust，未重新运行 `cargo test`；此前记录为
   `cargo test --manifest-path rust/Cargo.toml --locked` → 160 passed / 12 ignored。
