@@ -37,7 +37,7 @@
 | 目标版本 | `targetSdk 35`，随 Play 政策滚动 |
 | 主 ABI | `arm64-v8a` |
 | **唯一 ABI** | **`arm64-v8a`**（见下方说明） |
-| 构建工具 | NDK r28（28.2.13676358）、AGP 9.1、Kotlin 2.4、JDK 17 |
+| 构建工具 | NDK r28（28.2.13676358）、AGP 9.1、Kotlin 2.4、JDK 21（2026-12-27 实测；JDK 27 在 AGP JLink 阶段失败） |
 | 16KB page | 必须满足（Android 15+ 要求）；NDK r28 + `useLegacyPackaging=false` + `zipalign -P 16` |
 
 > **实施修正（2026-10-20）：x86_64 Android 不可用。** `ort-sys` 2.0.0-rc.13 的预编译清单
