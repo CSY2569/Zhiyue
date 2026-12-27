@@ -4,11 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
+import 'package:rbwa/core/layout_breakpoints.dart';
+import 'package:rbwa/features/reader/providers/reader_chrome_autohide.dart';
 import 'package:rbwa/features/reader/providers/display_calibration.dart';
 import 'package:rbwa/features/reader/providers/outline_settings.dart';
 import 'package:rbwa/features/settings/widgets/display_calibration_row.dart';
 import 'package:rbwa/features/settings/widgets/settings_draft.dart';
 import 'package:rbwa/features/settings/widgets/settings_widgets.dart';
+import 'package:rbwa/platform/platform_host.dart';
 
 /// 阅读器 section: outline expansion (persisted immediately) and the OCR
 /// precision draft (saved with the AI config). setState stays local, so
@@ -39,6 +42,8 @@ class _ReaderSectionState extends ConsumerState<ReaderSection> {
 
   @override
   Widget build(BuildContext context) {
+    final tablet = PlatformHost.current.touch &&
+        !isCompactWidth(MediaQuery.sizeOf(context).width);
     return SettingsSection(
       title: '阅读器',
       icon: LucideIcons.bookOpenText,
@@ -49,6 +54,14 @@ class _ReaderSectionState extends ConsumerState<ReaderSection> {
           value: ref.watch(outlineExpandAllProvider),
           onChanged: (v) => ref.read(outlineExpandAllProvider.notifier).set(v),
         ),
+        if (tablet)
+          SettingsSwitchRow(
+            title: '自动隐藏阅读工具栏',
+            description: '停止操作约 3 秒后收起标题栏和工具栏，点页面中部重新显示；关闭后保持常显',
+            value: ref.watch(readerChromeAutohideProvider),
+            onChanged: (v) =>
+                ref.read(readerChromeAutohideProvider.notifier).set(v),
+          ),
         const DisplayCalibrationRow(),
         SettingsControlRow(
           title: 'OCR 识别精度',
