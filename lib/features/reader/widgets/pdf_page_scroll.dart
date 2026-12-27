@@ -202,6 +202,27 @@ class _PdfPageScrollState extends ConsumerState<PdfPageScroll> {
         _fromScroll = false;
       },
     );
+
+    // The page-height subscription above only fires when the *value* changes.
+    // Reopening a book (or another book with the same page size) starts with
+    // the previous reader's height already in pageHeightProvider, so no change
+    // event ever arrives and the list would stay at offset 0 while the viewer
+    // still reports the restored current page. Seed the scroll position from
+    // the known height now; if the real first page later reports a different
+    // height, the subscription above still aligns and locks it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients || _aligned) return;
+      if (ref.read(viewerProvider).mode == ViewMode.doublePage) return;
+      final physicalH = ref.read(pageHeightProvider);
+      if (physicalH <= 0) return;
+      final displayScale = ref.read(readerDisplayScaleProvider);
+      _fromScroll = true;
+      final target = _offsetForPage(
+              ref.read(viewerProvider).currentPage, physicalH * displayScale)
+          .clamp(0.0, _scrollController.position.maxScrollExtent);
+      _scrollController.jumpTo(target);
+      _fromScroll = false;
+    });
   }
 
   /// The item stride (page display height + gap) used by the scroll math:
