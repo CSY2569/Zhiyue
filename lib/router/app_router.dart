@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_flutter/lucide_flutter.dart';
 
 import 'package:rbwa/core/layout_breakpoints.dart';
 import 'package:rbwa/features/ai/pages/ai_conversations_page.dart';
@@ -77,11 +78,13 @@ final appRouter = GoRouter(
                     isReader ? ref.watch(viewerProvider).book?.title : null;
                 final info =
                     titleBarInfoFor(location, bookTitle: bookTitle);
-                final compact = isCompactWidth(
-                  MediaQuery.sizeOf(context).width,
-                );
+                final width = MediaQuery.sizeOf(context).width;
+                final compact = isCompactWidth(width);
+                final tablet = PlatformHost.current.tabletLayout(width);
                 final showMenu =
                     destination == ShellDestination.library && compact;
+                final tabletLibrary =
+                    destination == ShellDestination.library && tablet;
                 return AppTitleBar(
                   title: info.title,
                   showBack: info.showBack,
@@ -90,6 +93,23 @@ final appRouter = GoRouter(
                           .read(libraryScaffoldKeyProvider)
                           .currentState
                           ?.openDrawer()
+                      : null,
+                  trailing: tabletLibrary
+                      ? IconButton(
+                          tooltip: '书库分类',
+                          icon: const Icon(LucideIcons.panelLeftOpen, size: 20),
+                          onPressed: () {
+                            final state = ref
+                                .read(libraryScaffoldKeyProvider)
+                                .currentState;
+                            if (state == null) return;
+                            if (state.isDrawerOpen) {
+                              state.closeDrawer();
+                            } else {
+                              state.openDrawer();
+                            }
+                          },
+                        )
                       : null,
                 );
               },
