@@ -1,7 +1,7 @@
 # Android 物理 DPI、默认宽度适配与触控优化 —— 设计规格
 
 > 日期：2026-12-27 · 分支：main（共享部分）+ android（平台部分）
-> 状态：关键行为已获用户确认（2026-12-27），实施中
+> 状态：已实施，并在 Xiaomi 25091RP04C（Android 17）上完成实机验证（2026-12-27）
 >
 > 前序规格：[`2026-12-26-physical-dpi-zoom-design.md`](2026-12-26-physical-dpi-zoom-design.md)
 > 该规格的 Linux/Windows 桌面实现不变；Android 当时明确不动的边界由本规格接续。
@@ -155,3 +155,45 @@
 - 最终重建 `dist/ZhiYue-1.1.0-retainpdf-x86_64.AppImage`（包含 main 上全部
   共享改动），产出新的 Android arm64 APK；Windows 只在 main 上同步源码并给出
   构建说明。
+
+## 9. 实施结果（2026-12-27）
+
+### 9.1 已落地改动
+
+- 共享触控：`3cc17ef` 新增触摸端新书宽度适配（5 逻辑像素边距）、单页横向平移、
+  校准页窄屏禁用保存；`853be5d` 让应用回到前台时继续导入 incoming 文件；
+  `55d1a9c` 让系统返回先清除选区/临时层；`a28f6e1` 让校准页在页面内读取最新
+  自动 PPI。
+- 阅读器稳定性：`16b0bde` 在本次 `openBook` 启动前不构建页面（修复同书重开空白）；
+  `4240396` 在页高已知时仍按保存页定位（修复页码正确但画面停在第 1 页）。
+- Android 原生：`eb145da` 用 `DisplayMetrics` 读取当前显示器；`c6caa99` 关闭
+  Flutter 深链，避免文件 URI 被当成路由；`46f8826` 同步上述共享修复。
+
+### 9.2 自动化与实机证据
+
+- main：`flutter analyze --no-pub` 0 问题，全量 Flutter 测试 636 项通过。
+- android：analyze 0 问题，全量 Flutter 测试 655 项通过（含 Android 原生 DPI 与
+  manifest 深链测试）。
+- Rust：169 个库测试 + 2 个集成测试通过，12 项标记忽略；本轮未改 Rust。
+- 设备（Xiaomi 25091RP04C，Android 17 / API 37，2136×3200，DPR 2.75）：
+  - 自动 PPI 竖屏约 121、横屏约 124；设置页标签、自动/手动切换与方向变化正常；
+    校准页在竖屏参考线不可完整显示时提示并禁用保存，转到横屏后参考线出现且可保存。
+  - 新书 `a4-view` 打开后页面宽度为 2108 物理像素，左右约 14 物理像素（5 逻辑像素）；
+    旋转后重新适配。
+  - 同一本书（`a4-test`，保存在第 2 页、缩放约 1.2665）连续两次打开均显示第 2 页内容
+    与页码 2 / 4。
+  - 选中文本后按系统返回，先清除选区并留在阅读器；再次返回才退出。
+  - 通过系统分享（ACTION_SEND）与真实「用其他应用打开」（ACTION_VIEW，仅一次）分别
+    成功导入新文件；应用运行中/冷启动均进入书库，不再出现 `Route not found`。
+  - 触摸手势回归：中部点按切换 chrome、边缘点按翻页、双击空白 100%/200%、双击文字
+    选词、双指捏合、200% 单页横向拖动、纵向滚动、fit 模式旋转重算。
+
+### 9.3 构建与交付
+
+- Android release 使用 JDK 21 构建（系统 JDK 27 会在 AGP 的 JLink 步骤失败）；
+  产物为 arm64 release APK，包含 16KB 对齐检查。
+- 本轮交付 `dist/ZhiYue-1.1.0-retainpdf-x86_64.AppImage` 与 Android
+  `dist/ZhiYue-1.1.0-arm64-v8a.apk`；Windows 源码在 main，exe 由用户在
+  Windows 上按 `docs/PLATFORMS.md` 构建。
+- 尚未完成的实体手工项：用 A4 纸核对 210 mm 参考线与手动校准值（测试时没有
+  A4 纸）；Windows exe 构建与运行验收。

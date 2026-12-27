@@ -1,5 +1,8 @@
 # Android Physical DPI / Touch Implementation Plan
 
+> **Status (2026-12-27):** implemented, synced to `android`, and verified on
+> `25091RP04C`; see the design spec §9 for evidence and remaining manual checks.
+
 > **For agentic workers:** execute task-by-task in the current checkout. Shared
 > work is committed on `main`; Android-only files are committed on `android`
 > after `scripts/sync-from-main.sh main`. Keep the working tree clean between
