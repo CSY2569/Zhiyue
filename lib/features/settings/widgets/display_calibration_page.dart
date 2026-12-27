@@ -23,6 +23,7 @@ class _DisplayCalibrationPageState
   static const double _minMultiplier = 0.5;
   static const double _maxMultiplier = 4.0;
   static const double _step = 0.005;
+  static const double _horizontalPadding = 24;
   static const String _saveErrorText = '校准未能保存，请重试';
 
   late final double _baseLppi;
@@ -120,95 +121,126 @@ class _DisplayCalibrationPageState
       child: Scaffold(
         appBar: AppBar(title: const Text('实际大小校准')),
         body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Text(
-                    '把 A4 纸的宽边对齐参考线两端；调整到与纸张宽度一致后保存。',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final lineFits =
+                  lineWidth <=
+                  constraints.maxWidth - _horizontalPadding * 2;
+              return Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(
+                    _horizontalPadding,
+                    20,
+                    _horizontalPadding,
+                    24,
                   ),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    key: const Key('a4-reference-line'),
-                    width: lineWidth,
-                    height: 64,
-                    child: _A4ReferenceLineMarker(lppi: lppi),
-                  ),
-                  const SizedBox(height: 20),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 8,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      OutlinedButton.icon(
-                        key: const Key('calibration-narrower'),
-                        onPressed: _saving ? null : () => _nudge(1 - _step),
-                        icon: const Icon(LucideIcons.minus, size: 16),
-                        label: const Text('调短'),
-                      ),
-                      OutlinedButton.icon(
-                        key: const Key('calibration-wider'),
-                        onPressed: _saving ? null : () => _nudge(1 + _step),
-                        icon: const Icon(LucideIcons.plus, size: 16),
-                        label: const Text('调长'),
-                      ),
-                      OutlinedButton.icon(
-                        key: const Key('calibration-auto'),
-                        onPressed: _saving ? null : _restoreAuto,
-                        icon: const Icon(LucideIcons.rotateCcw, size: 16),
-                        label: const Text('恢复自动'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Slider(
-                    min: _minMultiplier,
-                    max: _maxMultiplier,
-                    value: _multiplier
-                        .clamp(_minMultiplier, _maxMultiplier)
-                        .toDouble(),
-                    onChanged: _saving ? null : _setMultiplier,
-                  ),
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4, bottom: 8),
-                      child: Text(
-                        _error!,
-                        key: const Key('calibration-error'),
+                      Text(
+                        '把 A4 纸的宽边对齐参考线两端；调整到与纸张宽度一致后保存。',
                         textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.error,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
-                    ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 12,
-                    runSpacing: 8,
-                    children: [
-                      TextButton(
-                        key: const Key('calibration-cancel'),
-                        onPressed: _saving ? null : _cancel,
-                        child: const Text('取消'),
+                      const SizedBox(height: 20),
+                      if (lineFits)
+                        SizedBox(
+                          key: const Key('a4-reference-line'),
+                          width: lineWidth,
+                          height: 64,
+                          child: _A4ReferenceLineMarker(lppi: lppi),
+                        )
+                      else
+                        Container(
+                          key: const Key('calibration-too-wide'),
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: scheme.errorContainer,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            '当前有效约 ${lppi.round()} PPI；210 mm 参考线超出当前可用宽度。'
+                            '请横屏，或先调短到参考线完整显示；参考线完整显示前不能保存。',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onErrorContainer,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 20),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            key: const Key('calibration-narrower'),
+                            onPressed: _saving ? null : () => _nudge(1 - _step),
+                            icon: const Icon(LucideIcons.minus, size: 16),
+                            label: const Text('调短'),
+                          ),
+                          OutlinedButton.icon(
+                            key: const Key('calibration-wider'),
+                            onPressed: _saving ? null : () => _nudge(1 + _step),
+                            icon: const Icon(LucideIcons.plus, size: 16),
+                            label: const Text('调长'),
+                          ),
+                          OutlinedButton.icon(
+                            key: const Key('calibration-auto'),
+                            onPressed: _saving ? null : _restoreAuto,
+                            icon: const Icon(LucideIcons.rotateCcw, size: 16),
+                            label: const Text('恢复自动'),
+                          ),
+                        ],
                       ),
-                      FilledButton(
-                        key: const Key('calibration-save'),
-                        onPressed: _saving ? null : _save,
-                        child: Text(_saving ? '保存中…' : '保存'),
+                      const SizedBox(height: 8),
+                      Slider(
+                        min: _minMultiplier,
+                        max: _maxMultiplier,
+                        value: _multiplier
+                            .clamp(_minMultiplier, _maxMultiplier)
+                            .toDouble(),
+                        onChanged: _saving ? null : _setMultiplier,
+                      ),
+                      if (_error != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4, bottom: 8),
+                          child: Text(
+                            _error!,
+                            key: const Key('calibration-error'),
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.error,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 12,
+                        runSpacing: 8,
+                        children: [
+                          TextButton(
+                            key: const Key('calibration-cancel'),
+                            onPressed: _saving ? null : _cancel,
+                            child: const Text('取消'),
+                          ),
+                          FilledButton(
+                            key: const Key('calibration-save'),
+                            onPressed: _saving || !lineFits ? null : _save,
+                            child: Text(_saving ? '保存中…' : '保存'),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           ),
         ),
       ),

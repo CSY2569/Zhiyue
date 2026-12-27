@@ -27,7 +27,8 @@
 - 已有书保存的缩放按首次打开所在屏幕的旧观感换算，不整体放大。
 - 物理 DPI 自动读取 + 可选手动微调，手动值按显示器分别保存。
 - 本轮 Linux 自动读取物理 DPI；Windows 以 96 逻辑 PPI 兜底并允许手动校准。
-  Windows 的物理 DPI 自动读取（EDID）不在此轮范围；Android 分支同样不动。
+  Windows 的物理 DPI 自动读取（EDID）不在此轮范围；Android 的接入见
+  `2026-12-27-android-physical-dpi-and-touch-design.md`。
 - 缩放下限由 30% 放宽到 10%、上限保持 400%，以覆盖旧书换算后的常见范围。
 - 窗口换屏后按新屏幕的 K 重算显示；保存的缩放百分比不变，物理大小保持一致。
 - 不新增「全局默认缩放」设置，不添加「适应宽度」，不改变阅读页配色和界面皮肤。
@@ -281,7 +282,8 @@ kEff   = lppEff ÷ 72
 
 ## 9. 非目标
 
-- 不做 Windows 物理 DPI 自动读取（EDID/显示器 API）；不改变 Android 分支。
+- 不做 Windows 物理 DPI 自动读取（EDID/显示器 API）；Android 原生物理 DPI 与
+  触控接入由 `2026-12-27-android-physical-dpi-and-touch-design.md` 接续。
 - 不做「适应宽度」、全局默认缩放、自动 A4 重排或把非 A4 文档拉伸成 A4。
 - 不做全库一次性迁移；没有旧书历史显示器记录，不在后台改写未打开的书。
 - 不改变阅读器缩放以外的功能：页码、视图模式、标注、搜索、AI、OCR、
@@ -365,4 +367,5 @@ kEff   = lppEff ÷ 72
      构建）。
    - Windows 工作区坐标到完整显示器边界的原生查询（留待 Windows 物理 DPI
      支持一起做）。
-   - Android 原生物理 DPI 读取与触控回归/优化（另立规格与计划）。
+   - Android 原生物理 DPI 读取与触控回归/优化（由
+     `2026-12-27-android-physical-dpi-and-touch-design.md` 接续）。

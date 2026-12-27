@@ -44,8 +44,12 @@ class _CalibrationLauncher extends StatelessWidget {
   }
 }
 
-void _useDesktopView(WidgetTester tester) {
-  tester.view.physicalSize = const Size(1200, 900);
+void _useDesktopView(
+  WidgetTester tester, {
+  double width = 1200,
+  double height = 900,
+}) {
+  tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -341,7 +345,7 @@ void main() {
   testWidgets('a stored multiplier outside the slider range is clamped', (
     tester,
   ) async {
-    _useDesktopView(tester);
+    _useDesktopView(tester, width: 3000);
     final container = ProviderContainer(
       overrides: [
         displayCalibrationProvider.overrideWith(
@@ -360,6 +364,41 @@ void main() {
     expect(find.text('当前有效约 288 PPI'), findsOneWidget);
     expect(tester.widget<Slider>(find.byType(Slider)).value, 4.0);
   });
+
+  testWidgets(
+    'a reference line that does not fit blocks save until it is visible',
+    (tester) async {
+      _useDesktopView(tester, width: 500, height: 900);
+      final container = ProviderContainer(
+        overrides: [seededDisplayCalibration(k: 1.0)],
+      );
+      addTearDown(container.dispose);
+
+      await _openCalibration(tester, container);
+
+      expect(find.byKey(_referenceLine), findsNothing);
+      expect(find.byKey(const Key('calibration-too-wide')), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('calibration-save')))
+            .onPressed,
+        isNull,
+      );
+
+      tester.widget<Slider>(find.byType(Slider)).onChanged!(0.5);
+      await tester.pump();
+
+      expect(find.byKey(_referenceLine), findsOneWidget);
+      expect(find.byKey(const Key('calibration-too-wide')), findsNothing);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('calibration-save')))
+            .onPressed,
+        isNotNull,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('row enters full screen for calibration and restores it', (
     tester,

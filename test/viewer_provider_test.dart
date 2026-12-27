@@ -9,6 +9,7 @@ import 'package:rbwa/features/reader/providers/display_calibration.dart';
 import 'package:rbwa/features/reader/providers/viewer_provider.dart';
 import 'package:rbwa/features/reader/zoom_levels.dart';
 import 'package:rbwa/platform/display_metrics.dart';
+import 'package:rbwa/platform/platform_host.dart';
 import 'package:rbwa/src/rust/api.dart' as rust;
 import 'package:rbwa/src/rust/models/book.dart';
 import 'package:rbwa/src/rust/models/progress.dart';
@@ -151,6 +152,96 @@ void main() {
     expect(container.read(viewerProvider).zoom, 0.1);
     n.setZoom(99);
     expect(container.read(viewerProvider).zoom, 4.0);
+  });
+
+  test('a new book on a touch platform starts fit-to-width mode', () async {
+    PlatformHost.install(const _TouchHost());
+    addTearDown(() => PlatformHost.install(const _MouseHost()));
+    final reader = _reader();
+    final container = ProviderContainer(overrides: [
+      readerRepositoryProvider.overrideWithValue(reader),
+      libraryRepositoryProvider
+          .overrideWithValue(FakeLibraryRepository(book: _book(BookType.pdf))),
+      seededDisplayCalibration(k: 1.0),
+    ]);
+    addTearDown(container.dispose);
+
+    await container.read(viewerProvider.notifier).openBook(1);
+    expect(container.read(viewerProvider).fitToWidth, isTrue);
+  });
+
+  test('saved progress does not enter fit-to-width mode', () async {
+    PlatformHost.install(const _TouchHost());
+    addTearDown(() => PlatformHost.install(const _MouseHost()));
+    final reader = FakeReaderRepository(
+      openBookResult: const rust.OpenBookResult(
+        pageCount: 1,
+        hasOutline: false,
+        error: null,
+      ),
+      progress: ReadingProgress(
+        bookId: 1,
+        page: 1,
+        zoom: 1.3,
+        viewMode: ViewMode.single,
+        updatedAt: 'now',
+      ),
+    );
+    final container = ProviderContainer(overrides: [
+      readerRepositoryProvider.overrideWithValue(reader),
+      libraryRepositoryProvider
+          .overrideWithValue(FakeLibraryRepository(book: _book(BookType.pdf))),
+      seededDisplayCalibration(k: 1.0),
+    ]);
+    addTearDown(container.dispose);
+
+    await container.read(viewerProvider.notifier).openBook(1);
+    final state = container.read(viewerProvider);
+    expect(state.fitToWidth, isFalse);
+    expect(state.zoom, 1.3);
+  });
+
+  test('fit mode applies without saving and exits on manual zoom', () async {
+    PlatformHost.install(const _TouchHost());
+    addTearDown(() => PlatformHost.install(const _MouseHost()));
+    final reader = _reader();
+    final container = ProviderContainer(overrides: [
+      readerRepositoryProvider.overrideWithValue(reader),
+      libraryRepositoryProvider
+          .overrideWithValue(FakeLibraryRepository(book: _book(BookType.pdf))),
+      seededDisplayCalibration(k: 1.0),
+    ]);
+    addTearDown(container.dispose);
+
+    final notifier = container.read(viewerProvider.notifier);
+    await notifier.openBook(1);
+    notifier.applyFitWidth(0.6);
+    expect(container.read(viewerProvider).fitToWidth, isTrue);
+    expect(container.read(viewerProvider).zoom, closeTo(0.6, 1e-9));
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    expect(reader.saves, isEmpty);
+
+    notifier.setZoom(1.2);
+    expect(container.read(viewerProvider).fitToWidth, isFalse);
+    expect(container.read(viewerProvider).zoom, closeTo(1.2, 1e-9));
+  });
+
+  test('switching away from single mode exits fit mode', () async {
+    PlatformHost.install(const _TouchHost());
+    addTearDown(() => PlatformHost.install(const _MouseHost()));
+    final reader = _reader();
+    final container = ProviderContainer(overrides: [
+      readerRepositoryProvider.overrideWithValue(reader),
+      libraryRepositoryProvider
+          .overrideWithValue(FakeLibraryRepository(book: _book(BookType.pdf))),
+      seededDisplayCalibration(k: 1.0),
+    ]);
+    addTearDown(container.dispose);
+
+    final notifier = container.read(viewerProvider.notifier);
+    await notifier.openBook(1);
+    notifier.setMode(ViewMode.doubleScroll);
+    expect(container.read(viewerProvider).fitToWidth, isFalse);
   });
 
   test('openBook passes the current effective K to restoreProgress', () async {
@@ -331,6 +422,22 @@ void main() {
     expect(doubleTapReaderZoom(1.6), 1.0);
     expect(doubleTapReaderZoom(4.0), 1.0);
   });
+}
+
+/// A host that reports touch input, without any platform channels.
+class _TouchHost extends PlatformHost {
+  const _TouchHost();
+
+  @override
+  bool get touch => true;
+}
+
+/// A host that reports a mouse + keyboard.
+class _MouseHost extends PlatformHost {
+  const _MouseHost();
+
+  @override
+  bool get touch => false;
 }
 
 /// Returns a distinct book per id, so a superseded chain is detectable.

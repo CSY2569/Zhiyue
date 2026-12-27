@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:rbwa/features/reader/providers/display_calibration.dart';
 import 'package:rbwa/features/reader/providers/reader_scale.dart';
+import 'package:rbwa/features/reader/zoom_levels.dart';
 import 'package:rbwa/platform/display_metrics.dart';
 
 import 'helpers/display_calibration.dart';
@@ -66,5 +67,31 @@ void main() {
       closeTo(4.0 * container.read(displayCalibrationProvider).k, 1e-9),
     );
     expect(second, isNot(closeTo(first, 1e-9)));
+  });
+
+  group('fitWidthZoom', () {
+    test('leaves at least 5 logical pixels on each side', () {
+      final zoom = fitWidthZoom(viewportWidth: 500, pageWidthPt: 400, k: 2);
+      expect(zoom, closeTo(0.6125, 1e-9));
+      final displayWidth = 400 * 2 * zoom;
+      expect(displayWidth, closeTo(490, 1e-9));
+      expect((500 - displayWidth) / 2, closeTo(5, 1e-9));
+      expect(kReaderFitMargin, 5);
+    });
+
+    test('can enlarge a small page and clamps to the reader range', () {
+      expect(
+        fitWidthZoom(viewportWidth: 900, pageWidthPt: 400, k: 2),
+        closeTo(1.1125, 1e-9),
+      );
+      expect(fitWidthZoom(viewportWidth: 1000, pageWidthPt: 200, k: 1), 4.0);
+      expect(fitWidthZoom(viewportWidth: 20, pageWidthPt: 400, k: 2), 0.1);
+    });
+
+    test('invalid inputs fall back to the default zoom', () {
+      expect(fitWidthZoom(viewportWidth: 0, pageWidthPt: 400, k: 2), 1.0);
+      expect(fitWidthZoom(viewportWidth: 500, pageWidthPt: 0, k: 2), 1.0);
+      expect(fitWidthZoom(viewportWidth: 500, pageWidthPt: 400, k: 0), 1.0);
+    });
   });
 }

@@ -7,6 +7,7 @@ import 'package:rbwa/data/repositories/library_repository.dart';
 import 'package:rbwa/data/repositories/reader_repository.dart';
 import 'package:rbwa/features/reader/providers/display_calibration.dart';
 import 'package:rbwa/features/reader/zoom_levels.dart';
+import 'package:rbwa/platform/platform_host.dart';
 import 'package:rbwa/src/rust/models/book.dart';
 import 'package:rbwa/src/rust/models/progress.dart';
 
@@ -24,6 +25,9 @@ class ViewerState {
   final bool loading;
   final String? error;
   final SidebarType? openSidebar;
+  /// Whether the current page should keep fitting the reading width. Set for a
+  /// new book on a touch platform; cleared by a manual zoom or a mode switch.
+  final bool fitToWidth;
 
   const ViewerState({
     this.book,
@@ -34,6 +38,7 @@ class ViewerState {
     this.loading = true,
     this.error,
     this.openSidebar,
+    this.fitToWidth = false,
   });
 
   ViewerState copyWith({
@@ -45,6 +50,7 @@ class ViewerState {
     bool? loading,
     String? error,
     SidebarType? openSidebar,
+    bool? fitToWidth,
     bool clearSidebar = false,
   }) {
     return ViewerState(
@@ -56,6 +62,7 @@ class ViewerState {
       loading: loading ?? this.loading,
       error: error ?? this.error,
       openSidebar: clearSidebar ? null : (openSidebar ?? this.openSidebar),
+      fitToWidth: fitToWidth ?? this.fitToWidth,
     );
   }
 }
@@ -152,6 +159,8 @@ class ViewerNotifier extends StateNotifier<ViewerState> {
         zoom: progress?.zoom ?? kDefaultReaderZoom,
         mode: progress?.viewMode ?? ViewMode.single,
         loading: false,
+        fitToWidth:
+            PlatformHost.current.touch && progress == null && pageCount > 0,
       );
       if (jumpPage != null) {
         // A jump is a real position change: persist it like a page flip.
@@ -168,8 +177,17 @@ class ViewerNotifier extends StateNotifier<ViewerState> {
 
   void setZoom(double z) {
     final clamped = z.clamp(kMinReaderZoom, kMaxReaderZoom);
-    state = state.copyWith(zoom: clamped);
+    state = state.copyWith(zoom: clamped, fitToWidth: false);
     _scheduleSave();
+  }
+
+  /// Applies a computed width-fit without counting as a manual zoom and
+  /// without scheduling a progress write.
+  void applyFitWidth(double z) {
+    if (!state.fitToWidth) return;
+    final clamped = z.clamp(kMinReaderZoom, kMaxReaderZoom).toDouble();
+    if ((state.zoom - clamped).abs() < 1e-6) return;
+    state = state.copyWith(zoom: clamped);
   }
 
   void zoomIn() => setZoom(state.zoom + kReaderZoomStep);
@@ -200,7 +218,10 @@ class ViewerNotifier extends StateNotifier<ViewerState> {
   }
 
   void setMode(ViewMode mode) {
-    state = state.copyWith(mode: mode);
+    state = state.copyWith(
+      mode: mode,
+      fitToWidth: mode == ViewMode.single && state.fitToWidth,
+    );
     _scheduleSave();
   }
 

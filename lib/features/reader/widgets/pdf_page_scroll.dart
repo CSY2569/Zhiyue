@@ -14,8 +14,10 @@ import 'package:rbwa/features/annotation/widgets/image_mark_layer.dart';
 import 'package:rbwa/features/annotation/widgets/low_confidence_layer.dart';
 import 'package:rbwa/features/annotation/widgets/selection_layer.dart';
 import 'package:rbwa/features/reader/providers/bitmap_cache.dart';
+import 'package:rbwa/features/reader/providers/display_calibration.dart';
 import 'package:rbwa/features/reader/providers/reader_scale.dart';
 import 'package:rbwa/features/reader/providers/viewer_provider.dart';
+import 'package:rbwa/features/reader/zoom_levels.dart';
 import 'package:rbwa/features/reader/widgets/hit_highlight_layer.dart';
 import 'package:rbwa/features/reader/widgets/scan_overlay.dart';
 import 'package:rbwa/features/reader/widgets/themed_page_image.dart';
@@ -34,7 +36,8 @@ import 'package:rbwa/platform/platform_host.dart';
 ///   fixed, zooming naturally grows/shrinks the pages around the viewport
 ///   center (scale-from-center).
 /// - When content is wider than the viewport, double-scroll rows scroll
-///   horizontally, center-anchored; single pages clip their overflow.
+///   horizontally, center-anchored. On touch, single pages scroll horizontally
+///   the same way; on desktop they clip their overflow.
 ///
 /// Modes:
 /// - [ViewMode.single]: `ListView.builder`, one page per item, vertical scroll.
@@ -303,6 +306,9 @@ class _PdfPageScrollState extends ConsumerState<PdfPageScroll> {
     final state = ref.watch(viewerProvider);
     final displayScale = ref.watch(readerDisplayScaleProvider);
     final maxRenderScale = ref.watch(readerMaxRenderScaleProvider);
+    final calibrationK = ref.watch(
+      displayCalibrationProvider.select((state) => state.k),
+    );
     final devicePixelRatio = effectiveRenderDpi(
       MediaQuery.devicePixelRatioOf(context),
       displayScale,
@@ -319,43 +325,87 @@ class _PdfPageScrollState extends ConsumerState<PdfPageScroll> {
     // just its gutter, and the row is then re-centred when the bitmaps
     // arrive -- the visible "double-scroll jumps sideways" defect.
     final placeholderPageH = _currentStride() - kPageGap;
-    final placeholderPageW =
-        (ref.read(pageWidthProvider) ?? 0) * displayScale;
+    final pageWidth = ref.watch(pageWidthProvider) ?? 0;
+    final placeholderPageW = pageWidth * displayScale;
 
-    switch (state.mode) {
-      case ViewMode.single:
-        return _SingleScroll(
-          scrollController: _scrollController,
-          pageCount: state.pageCount,
-          bookId: state.book?.id ?? 0,
-          displayScale: displayScale,
-          maxRenderScale: maxRenderScale,
-          dpiScale: devicePixelRatio,
-          placeholderHeight: placeholderPageH,
-          placeholderWidth: placeholderPageW,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _scheduleFitWidth(
+          viewportWidth: constraints.maxWidth,
+          pageWidthPt: pageWidth,
+          calibrationK: calibrationK,
+          viewer: state,
         );
-      case ViewMode.doubleScroll:
-        return _DoubleScroll(
-          scrollController: _scrollController,
-          pageCount: state.pageCount,
-          bookId: state.book?.id ?? 0,
-          displayScale: displayScale,
-          maxRenderScale: maxRenderScale,
-          dpiScale: devicePixelRatio,
-          placeholderHeight: placeholderPageH,
-          placeholderWidth: placeholderPageW,
-        );
-      case ViewMode.doublePage:
-        return _DoublePageFlip(
-          pageCount: state.pageCount,
-          bookId: state.book?.id ?? 0,
-          displayScale: displayScale,
-          maxRenderScale: maxRenderScale,
-          dpiScale: devicePixelRatio,
-          placeholderHeight: placeholderPageH,
-          placeholderWidth: placeholderPageW,
-        );
+        switch (state.mode) {
+          case ViewMode.single:
+            return _SingleScroll(
+              scrollController: _scrollController,
+              pageCount: state.pageCount,
+              bookId: state.book?.id ?? 0,
+              displayScale: displayScale,
+              maxRenderScale: maxRenderScale,
+              dpiScale: devicePixelRatio,
+              placeholderHeight: placeholderPageH,
+              placeholderWidth: placeholderPageW,
+            );
+          case ViewMode.doubleScroll:
+            return _DoubleScroll(
+              scrollController: _scrollController,
+              pageCount: state.pageCount,
+              bookId: state.book?.id ?? 0,
+              displayScale: displayScale,
+              maxRenderScale: maxRenderScale,
+              dpiScale: devicePixelRatio,
+              placeholderHeight: placeholderPageH,
+              placeholderWidth: placeholderPageW,
+            );
+          case ViewMode.doublePage:
+            return _DoublePageFlip(
+              pageCount: state.pageCount,
+              bookId: state.book?.id ?? 0,
+              displayScale: displayScale,
+              maxRenderScale: maxRenderScale,
+              dpiScale: devicePixelRatio,
+              placeholderHeight: placeholderPageH,
+              placeholderWidth: placeholderPageW,
+            );
+        }
+      },
+    );
+  }
+
+  /// Applies the touch-only default width fit once the real page width and the
+  /// current reading viewport are known. While `fitToWidth` remains set the
+  /// fit follows viewport/page/calibration changes (e.g. rotation, panels).
+  void _scheduleFitWidth({
+    required double viewportWidth,
+    required double pageWidthPt,
+    required double calibrationK,
+    required ViewerState viewer,
+  }) {
+    if (!viewer.fitToWidth ||
+        viewer.mode != ViewMode.single ||
+        !PlatformHost.current.touch ||
+        viewer.book == null ||
+        viewportWidth <= 0 ||
+        pageWidthPt <= 0) {
+      return;
     }
+    final target = fitWidthZoom(
+      viewportWidth: viewportWidth,
+      pageWidthPt: pageWidthPt,
+      k: calibrationK,
+    );
+    if ((viewer.zoom - target).abs() < 1e-6) return;
+    final bookId = viewer.book!.id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final current = ref.read(viewerProvider);
+      if (current.book?.id != bookId || !current.fitToWidth) return;
+      if (current.mode != ViewMode.single) return;
+      if (ref.read(pageWidthProvider) != pageWidthPt) return;
+      ref.read(viewerProvider.notifier).applyFitWidth(target);
+    });
   }
 }
 
@@ -410,9 +460,10 @@ final pageWidthProvider = StateProvider<double?>((ref) => null);
 
 /// Single-page continuous scroll (FEATURES 3.1.1).
 ///
-/// Each page is centered in the viewport at its physical size × zoom; when
-/// zoomed past the viewport width the overflow is clipped symmetrically, so
-/// the page center stays fixed (scale-from-center).
+/// Each page is centered in the viewport at its physical size × zoom. On
+/// desktop, zooming past the viewport width clips the overflow symmetrically
+/// so the page center stays fixed (scale-from-center). On touch, pages pan
+/// horizontally once they are wider than the viewport.
 class _SingleScroll extends ConsumerWidget {
   const _SingleScroll({
     required this.scrollController,
@@ -455,35 +506,42 @@ class _SingleScroll extends ConsumerWidget {
         // height constraint, and OverflowBox(maxHeight: infinity) tries to
         // size itself to infinity, crashing layout. UnconstrainedBox lets the
         // page keep its true size (physical × zoom) and overflow centered.
-        // `clipBehavior: Clip.hardEdge` clips that overflow right here instead
-        // of drawing the debug zebra-stripe overflow indicator (UnconstrainedBox
-        // defaults to Clip.none, which paints one whenever the zoomed page is
-        // wider than the viewport); the outer ClipRect crops it symmetrically
-        // anyway (scale-from-center).
-        return Padding(
-          padding: const EdgeInsets.only(bottom: kPageGap),
-          child: ClipRect(
+      // `clipBehavior: Clip.hardEdge` clips that overflow right here instead
+      // of drawing the debug zebra-stripe overflow indicator (UnconstrainedBox
+      // defaults to Clip.none, which paints one whenever the zoomed page is
+      // wider than the viewport); the outer ClipRect crops it symmetrically
+      // anyway (scale-from-center).
+        final page = _PageItem(
+          cache: cache,
+          bookId: bookId,
+          page: index,
+          displayScale: displayScale,
+          maxRenderScale: maxRenderScale,
+          dpiScale: dpiScale,
+          placeholderHeight: pageH,
+          placeholderWidth: placeholderWidth,
+          onPageHeightKnown: (h) =>
+              ref.read(pageHeightProvider.notifier).state = h,
+          onPageWidthKnown: (w) =>
+              ref.read(pageWidthProvider.notifier).state = w,
+        );
+        final Widget pageView;
+        if (PlatformHost.current.touch) {
+          pageView = _RowScroll(child: page);
+        } else {
+          pageView = ClipRect(
             child: Center(
               child: UnconstrainedBox(
                 alignment: Alignment.center,
                 clipBehavior: Clip.hardEdge,
-                child: _PageItem(
-                  cache: cache,
-                  bookId: bookId,
-                  page: index,
-                  displayScale: displayScale,
-                  maxRenderScale: maxRenderScale,
-                  dpiScale: dpiScale,
-                  placeholderHeight: pageH,
-                  placeholderWidth: placeholderWidth,
-                  onPageHeightKnown: (h) =>
-                      ref.read(pageHeightProvider.notifier).state = h,
-                  onPageWidthKnown: (w) =>
-                      ref.read(pageWidthProvider.notifier).state = w,
-                ),
+                child: page,
               ),
             ),
-          ),
+          );
+        }
+        return Padding(
+          padding: const EdgeInsets.only(bottom: kPageGap),
+          child: pageView,
         );
       },
     );
