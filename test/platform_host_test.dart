@@ -52,5 +52,15 @@ void main() {
       expect(isCompactWidth(699), isTrue);
       expect(isCompactWidth(700), isFalse);
     });
+
+    test('tablet layout is touch plus a window at least 700dp wide', () {
+      PlatformHost.install(const _TouchHost());
+      expect(PlatformHost.current.tabletLayout(699), isFalse);
+      expect(PlatformHost.current.tabletLayout(700), isTrue);
+      expect(PlatformHost.current.tabletLayout(776), isTrue);
+
+      PlatformHost.install(const _MouseHost());
+      expect(PlatformHost.current.tabletLayout(900), isFalse);
+    });
   });
 }
